@@ -5,6 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.6.2
+
+- **Print Scheduler is in the Bespok3d catalog again.** It left the catalog while the app could
+  trust only the project's own key, and it comes back the way a plugin from an outside publisher
+  now joins: as a catalog entry signed with its publisher's key, which is published where the app
+  looks it up. Nothing in the plugin itself changed.
+
 ## 0.6.1
 
 - **A map offered on a held row now says when its spool is short**, before you accept it. A job

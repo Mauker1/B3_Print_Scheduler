@@ -260,8 +260,41 @@ git push origin plugin-print-scheduler-v<version>
 ```
 
 A push to a branch publishes nothing. CI runs the `b3-builder` Action, which packs and signs the `.b3`,
-cuts a release, and registers the atom in the org index. Do not hand-edit `index.json`, the
-`.atom.json`, `index.json.sig`, or anything under `dist/`: those are generated and signed by CI.
+cuts a release, and opens a pull request adding the plugin's atom to `Bespok3d/main-index` from
+this account's fork; the index maintainers accept it. That needs two repo secrets:
+`REGISTRY_SIGNING_KEY` (the publisher key, whose public half is in `Mauker1/bespok3d-publisher`)
+and `CONTRIBUTOR_TOKEN` (a classic token of this account with the `public_repo` scope only, 90 days).
+Before pushing a release tag, press Sync fork on `Mauker1/main-index` if it is behind: the token has
+no `workflow` scope, so GitHub refuses a push to the fork that brings in upstream workflow changes,
+and the release then goes out without its index pull request.
+Do not hand-edit `index.json`, the `.atom.json`, `index.json.sig`, or anything under `dist/`: those
+are generated and signed by CI.
+
+### Hotfix
+
+A fix that cannot wait for the next release from `dev` starts from `main`:
+
+1. Branch `hotfix/<what>` off `main`. Fix it, bump the patch version in `plugin/manifest.json`,
+   write its `plugin/doc/CHANGELOG.md` entry in the same change, and run the gate.
+2. Open a pull request into `main`, merge it with a merge commit once `tests` is green, and tag the
+   merge on `main` as for any release.
+3. Bring `main` back into `dev` through a branch, never directly:
+
+   ```sh
+   git checkout dev
+   git pull
+   git checkout -b sync/main-into-dev
+   git merge main
+   git push -u origin sync/main-into-dev
+   ```
+
+   Then open a pull request into `dev` and merge it with a merge commit. Not a squash: a squash
+   gives `dev` the changes without the history, so the next pull request from `dev` into `main`
+   would carry the hotfix again and could conflict with itself. Conflicts are usually only the
+   version in `plugin/manifest.json` and `plugin/doc/CHANGELOG.md`: keep both changelog entries,
+   newest first, and keep `dev`'s next version above the hotfix's. Resolve them on this branch, not
+   with GitHub's conflict editor, which would write the resolution onto `main`, where the ruleset
+   refuses it.
 
 ## What a good change looks like
 
