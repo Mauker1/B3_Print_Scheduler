@@ -21,7 +21,7 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # create the release and upload the package, the docs and the list
+      contents: write   # create the release and upload the package and the docs
     steps:
       - uses: actions/checkout@v4
         # No `submodules:`, deliberately. lib_bespok3d is private and this repo's own token cannot
@@ -45,15 +45,25 @@ jobs:
           unit: repo
           # A personal publisher, not the org: the fingerprint of this key is stamped into the
           # packed manifest and the catalog entry in place of the source's PLACEHOLDER, so it is
-          # what says where the package came from. Repo secret, armored, no passphrase.
+          # what says where the package came from. Repo secret, armored, no passphrase. Its public
+          # half is published at Mauker1/bespok3d-publisher, keys/<fingerprint>/key.asc, which is
+          # where the app and the index reviewers look it up.
           signing-key: ${{ secrets.REGISTRY_SIGNING_KEY }}
           atom-repo: ${{ github.repository }}
-          list-name: 'Print Scheduler'
-          list-publisher: 'ebea5883b6b78915f54ce04155d4a458dd7e71ba'
-          list-ref-name: 'Print Scheduler'
-          main-index-repo: Bespok3d/main-index
-          # Empty until the index of lists can verify a list signed by this key: its sweep trusts
-          # exactly one public key, the org's. While the secret is unset the register step is
-          # skipped and everything else still runs, which is the whole first release: a signed
-          # package, its docs, and the assembled list, all as assets of this repo's own release.
-          main-index-token: ${{ secrets.MAIN_INDEX_TOKEN }}
+          # No list identity (list-name, list-publisher, list-ref-name, main-index-repo,
+          # main-index-token), on purpose. The index no longer links a sub-list signed by a
+          # publisher's own key; a third party publisher submits atoms instead. Without a list
+          # identity the builder builds atoms only, and leaves the finalized atom, its download_url
+          # pointing at this release's asset, in dist/ for the next step.
+
+      # The atom goes to the index as a pull request from this account's own fork of
+      # Bespok3d/main-index, opened by the index's own Action. It checks that the index still
+      # assembles with the atom before anything is pushed. CONTRIBUTOR_TOKEN is a token of this
+      # account that can fork Bespok3d/main-index and open a pull request there; it has no write
+      # access to the index itself, and the upstream token must never be passed here. Accepting the
+      # pull request, and signing the index, stays with the index maintainers.
+      - uses: Bespok3d/main-index/.github/actions/register-atoms@38adbedde0a4de9fdf1ad62ce0ade668bdcd7beb  # main @ 2026-12-02
+        with:
+          submission: pull-request
+          contributor-token: ${{ secrets.CONTRIBUTOR_TOKEN }}
+          atoms-dir: dist
