@@ -247,8 +247,16 @@ def check_choosing_a_file(page: Page, filename: str) -> None:
     check("and every toolhead is offered beside it",
           page.locator("#file-facts select option").count(), 4)
     check("and nothing claims there is no toolhead", "no toolhead" in facts, False)
-    check("the estimate is shown", "about 26s" in facts, True)
-    check("the bed temperature is shown", "bed 45" in facts, True)
+    # Since 0.7.0 the file's own numbers are tiles under the list, beside its toolheads.
+    stats = text_of(page, "#file-stats")
+    check("the estimate is shown", "26s" in stats, True)
+    check("the bed temperature is shown", "45 °C" in stats, True)
+    check("the step for the toolheads is shown", page.is_visible("#step-tools"), True)
+    # The printer reports a toolhead's colour without its #, and CSS drops such a colour without
+    # a word: the swatch beside the picker stayed empty in 0.7.0's first build.
+    drawn = page.eval_on_selector(".tool-pick .swatch",
+                                  "node => getComputedStyle(node).backgroundColor")
+    check("the toolhead's own colour is drawn beside its picker", drawn, "rgb(226, 222, 219)")
     check("a file alone is not enough to schedule", page.is_disabled("#save"), True)
 
 
@@ -256,6 +264,10 @@ def check_the_bed_promise_is_required(page: Page) -> None:
     print("\nThe promise about the bed")
     page.fill("#start-at", A_TIME_WELL_IN_THE_FUTURE)
     check("a time alone is still not enough", page.is_disabled("#save"), True)
+    # The finish is on the form before the save, from the same numbers the row uses after it.
+    check("the form projects a finish before the save",
+          "Should finish" in text_of(page, "#finish-preview"), True)
+    check("and shows it", page.is_visible("#finish-preview"), True)
     # A disabled button that names none of its four reasons sends the reader to the source.
     blocked = text_of(page, "#save-blocked")
     check("and the page says what is still missing", "Still needed:" in blocked, True)
@@ -286,11 +298,13 @@ def check_scheduling(page: Page) -> None:
     pending = text_of(page, "#pending")
     check("the job is listed", "3DBenchy" in pending, True)
     check("it says when it starts", "Starts" in pending, True)
-    check("it projects a finish", "should finish" in pending, True)
+    check("it projects a finish", "Should finish" in pending, True)
     check("it names the setup time", "of setup, then" in pending, True)
     check("and quotes it as a range when the printer varies", "3m to 10m" in pending, True)
-    check("the job says what it asked the printer for", "levelling, timelapse" in pending, True)
-    check("the finish is a range too", "should finish between" in pending, True)
+    check("the job says what it asked the printer for",
+          "levelling" in pending and "timelapse" in pending, True)
+    check("the finish is a range too", "Should finish between" in pending, True)
+    check("the header says what is next", "3DBenchy" in text_of(page, "#next-up"), True)
     check(
         "and does not warn about a setup time it knows",
         "not counting the printer's setup" in pending,
@@ -364,7 +378,7 @@ def check_editing_carries_the_jobs_own_choices(page: Page) -> None:
     page.check("#bed-clear")
     page.click("#save")
     page.wait_for_selector("#pending .job:has-text('no levelling')", timeout=PATIENCE_MILLISECONDS)
-    check("the change is saved", "no levelling, timelapse" in text_of(page, "#pending"), True)
+    check("the change is saved", "no levelling timelapse" in text_of(page, "#pending"), True)
     check_the_form_is_empty(page, "saving an edit lets the file go")
 
     page.check("#level-bed")
@@ -406,6 +420,50 @@ def cancel_one(page: Page, filename: str) -> None:
     page.wait_for_selector(f'#settled .job:has-text("{filename}")', timeout=PATIENCE_MILLISECONDS)
 
 
+def check_the_form_warns_about_an_overlap_before_the_save(page: Page) -> None:
+    """The overlap a row warns about once it is saved, said on the form before the save.
+
+    Both ways round, against the two jobs check_the_lists_are_in_time_order leaves scheduled:
+    one due at six on the second, one at six on the third, each with a setup of three to ten
+    minutes on a file of under a minute.
+    """
+    print("\nAn overlap, before the save")
+    pick_the_file(page, BENCHY)
+    page.fill("#start-at", "2030-06-02T06:05")
+    # The projection needs the file's own estimate, which arrives a moment after the pick.
+    page.wait_for_selector("#finish-preview:not([hidden])", timeout=PATIENCE_MILLISECONDS)
+    check("starting while an earlier job prints is said",
+          CHINESE_NAME in text_of(page, "#overlap-preview"), True)
+    page.fill("#start-at", "2030-06-03T05:55")
+    check("running into a later job is said",
+          "still be running when" in text_of(page, "#overlap-preview"), True)
+    page.fill("#start-at", "2030-06-04T06:00")
+    page.fill("#start-at", "2030-06-02T06:05")
+    page.check("#bed-clear")
+    check("and the warning never stops a job", page.is_enabled("#save"), True)
+    page.uncheck("#bed-clear")
+    page.fill("#start-at", "2030-06-04T06:00")
+    check("a time clear of both says nothing", text_of(page, "#overlap-preview"), "")
+    page.fill("#start-at", "")
+
+
+# 06:00 and 08:00 tomorrow are always ahead; tonight's 22:00 is offered only before it.
+QUICK_PICKS_FOR_TOMORROW = 2
+
+
+def check_the_quick_picks(page: Page) -> None:
+    """A quick pick fills in the field and nothing else: the time is there to check."""
+    print("\nQuick picks")
+    picks = page.locator("#quick-picks button")
+    check("tomorrow's are always offered", picks.count() >= QUICK_PICKS_FOR_TOMORROW, True)
+    picks.first.click()
+    filled = page.input_value("#start-at")
+    check("one fills in the time", filled.endswith("T06:00"), True)
+    check("for a day ahead", filled > page.evaluate("localInputValue(Date.now() / 1000)"), True)
+    check("and saves nothing by itself", page.is_disabled("#save"), True)
+    page.fill("#start-at", "")
+
+
 def check_the_lists_are_in_time_order(page: Page) -> None:
     """A list called Scheduled has to say what happens next, not what was typed last.
 
@@ -424,6 +482,7 @@ def check_the_lists_are_in_time_order(page: Page) -> None:
     )
     check("and every job row carries the file's picture",
           page.locator("#pending .job img").count(), 2)
+    check_the_form_warns_about_an_overlap_before_the_save(page)
 
     # Settled the other way round on purpose: the job created first is cancelled last, so
     # reverse creation order and newest settled first disagree about which comes top.
@@ -591,6 +650,7 @@ def run_every_check(page: Page, printer: StandInPrinter, base_url: str) -> None:
     check_the_file_list_itself(page)
     check_the_file_list_refreshes_without_disturbing_anything(page, printer)
     check_choosing_a_file(page, sorted(printer.holds)[0])
+    check_the_quick_picks(page)
     check_the_bed_promise_is_required(page)
     check_the_time_picker_button(page)
     check_scheduling(page)
@@ -651,21 +711,25 @@ def a_schedule_left_behind(scratch: Path) -> Heartbeat:
 
 
 def check_the_held_notice(page: Page) -> None:
-    page.wait_for_selector("#pending .job", timeout=PATIENCE_MILLISECONDS)
+    # Since 0.7.0 a held job waits in its own card at the top, not in the list of what is next.
+    page.wait_for_selector("#waiting .job", timeout=PATIENCE_MILLISECONDS)
     page.wait_for_selector("#held-notice .warn", timeout=PATIENCE_MILLISECONDS)
     notice = text_of(page, "#held-notice")
     check("the page says the scheduler was away", "not running for a while" in notice, True)
     check("and that nothing starts until it is confirmed",
           "Nothing waiting will start until you confirm" in notice, True)
     check("the job itself says it is waiting on you",
-          "Waiting for your confirmation" in text_of(page, "#pending"), True)
+          "Waiting for your confirmation" in text_of(page, "#waiting"), True)
+    check("in a card that is shown", page.is_visible("#attention"), True)
     check("and it was not cancelled while nobody was looking",
-          "Did not run" in text_of(page, "#pending"), False)
+          "Did not run" in text_of(page, "#waiting"), False)
 
     page.click("#held-notice button")
     # Detached rather than hidden: the notice is emptied, and an empty div is never "visible".
     page.wait_for_selector("#held-notice .warn", state="detached", timeout=PATIENCE_MILLISECONDS)
     check("one click releases it", text_of(page, "#held-notice"), "")
+    page.wait_for_selector("#pending .job", timeout=PATIENCE_MILLISECONDS)
+    check("and the card goes with it", page.is_visible("#attention"), False)
     check("the job stays in the list, unheld",
           "Waiting for your confirmation" in text_of(page, "#pending"), False)
     check("and is still scheduled", "Starts" in text_of(page, "#pending"), True)
@@ -792,8 +856,8 @@ def check_a_job_waiting_for_the_bed(scratch: Path, printer: StandInPrinter) -> N
 
 
 def check_the_row_asks_about_the_bed(page: Page, printer: StandInPrinter) -> None:
-    page.wait_for_selector("#pending .job .warn button", timeout=PATIENCE_MILLISECONDS)
-    row = text_of(page, "#pending")
+    page.wait_for_selector("#waiting .job .warn button", timeout=PATIENCE_MILLISECONDS)
+    row = text_of(page, "#waiting")
     check("the job was held, not started", printer.started, [])
     check("its row says the printer still shows a finished print",
           "the printer still shows a finished print" in row, True)
@@ -801,15 +865,15 @@ def check_the_row_asks_about_the_bed(page: Page, printer: StandInPrinter) -> Non
           "I've cleared the bed, start it now" in row, True)
     check("the long silence banner stays out of it", text_of(page, "#held-notice"), "")
     check("it says when it was due rather than that it starts", "Was due" in row, True)
-    check("and projects no finish it will not make", "should finish" in row, False)
+    check("and projects no finish it will not make", "Should finish" in row, False)
 
 
 def check_a_screen_dismissal_starts_nothing(page: Page, printer: StandInPrinter) -> None:
     printer.reports = IDLE
     page.reload()
-    page.wait_for_selector("#pending .job:has-text('dismissed since')",
+    page.wait_for_selector("#waiting .job:has-text('dismissed since')",
                            timeout=PATIENCE_MILLISECONDS)
-    row = text_of(page, "#pending")
+    row = text_of(page, "#waiting")
     check("dismissing on the screen starts nothing", printer.started, [])
     check("and the row still says why it did not start", "dismissed since" in row, True)
     check("offering to start it on your word", "The bed is clear, start it now" in row, True)
@@ -820,22 +884,26 @@ def check_start_now_is_refused_while_something_prints(
 ) -> None:
     printer.reports = replace(IDLE, print_state="printing", printing_filename="by-hand.gcode")
     with a_refusal_we_asked_for("400 (Bad Request)"):
-        page.click("#pending .job .warn button")
+        page.click("#waiting .job .warn button")
         page.wait_for_selector("#form-problem .stop", timeout=PATIENCE_MILLISECONDS)
     check("nothing starts over somebody else's print", printer.started, [])
     check("the page says so, naming it", "by-hand.gcode" in text_of(page, "#form-problem"), True)
     check("and the job is still waiting",
-          page.query_selector("#pending .job .warn button") is not None, True)
+          page.query_selector("#waiting .job .warn button") is not None, True)
 
 
 def check_start_now_starts_it(page: Page, printer: StandInPrinter) -> None:
     printer.reports = IDLE
-    page.click("#pending .job .warn button")
+    page.click("#waiting .job .warn button")
     page.wait_for_selector("#pending .job:has-text('Starting now')", timeout=PATIENCE_MILLISECONDS)
     check("start it now starts it", len(printer.started), 1)
     check("and the row stops asking",
-          page.query_selector("#pending .job .warn button") is None, True)
+          page.query_selector("#waiting .job .warn button") is None, True)
 
+
+# A held job waits in the card at the top and moves to the schedule once it is answered, so a row
+# followed through both is looked for in either.
+EITHER_LIST = ":is(#waiting, #pending)"
 
 # T2 held the white PLA the file asked for, and now holds orange. The orange is still the nearest
 # PLA to the white, so the scheduler offers T2 again, and it is the person who says whether
@@ -880,7 +948,7 @@ def check_jobs_waiting_on_their_toolheads(scratch: Path, printer: StandInPrinter
 
 
 def check_a_job_from_before_maps(page: Page, printer: StandInPrinter) -> None:
-    row = f'#pending .job:has-text("{CHINESE_NAME}")'
+    row = f'{EITHER_LIST} .job:has-text("{CHINESE_NAME}")'
     page.wait_for_selector(f"{row} .warn button", timeout=PATIENCE_MILLISECONDS)
     text = text_of(page, row)
     check("a job from before maps is held a week early", "nobody has seen its map" in text, True)
@@ -896,7 +964,7 @@ def check_a_job_from_before_maps(page: Page, printer: StandInPrinter) -> None:
 
 
 def check_a_spool_swapped_since(page: Page, printer: StandInPrinter) -> None:
-    row = f'#pending .job:has-text("{BENCHY}")'
+    row = f'{EITHER_LIST} .job:has-text("{BENCHY}")'
     page.wait_for_selector(f"{row} .warn button", timeout=PATIENCE_MILLISECONDS)
     text = text_of(page, row)
     check("the job due now was held, not started", printer.started, [])
