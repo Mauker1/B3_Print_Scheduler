@@ -10,6 +10,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 A new page: the same scheduler, laid out so the answer to "what happens next, and does anything
 need me?" is the first thing on screen.
 
+- **Out of the experiment channel, into testing.** The scheduler is a public beta from this
+  version: proven on hardware and ready for anyone to try, with features and the page still free
+  to change as reports come in.
 - **A header that answers at a glance.** The printer's state as a coloured badge (ready,
   printing, paused, bed to clear, not answering), and the next job with its day and time, so a
   quick look tells you whether six in the morning is going to happen.
