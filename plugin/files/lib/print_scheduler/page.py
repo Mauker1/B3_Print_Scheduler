@@ -620,9 +620,12 @@ function finishMoment(epochSeconds, startAt) {
 function describeFinish(job, setup) {
   var from = job.projected_finish_from;
   var to = job.projected_finish_to;
-  if (setupVaries(setup) && from && to && from !== to) {
-    return t("page.finish-between",
-             { from: finishMoment(from, job.start_at), to: finishMoment(to, job.start_at) });
+  var fromText = from ? finishMoment(from, job.start_at) : "";
+  var toText = to ? finishMoment(to, job.start_at) : "";
+  // A range is said only when its two ends read differently. Finish times are said to the minute,
+  // so a setup that varies by seconds would otherwise read "between 18:16 and 18:16".
+  if (setupVaries(setup) && fromText && toText && fromText !== toText) {
+    return t("page.finish-between", { from: fromText, to: toText });
   }
   // Two whole sentences rather than one with a clause bolted on: where the clause goes is a
   // decision each language makes for itself.
