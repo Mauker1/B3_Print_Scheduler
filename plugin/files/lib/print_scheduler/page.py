@@ -849,9 +849,18 @@ function slotRow(tool, summary, choosing) {
   return row;
 }
 
+// The printer reports a toolhead's colour as bare hex, F4A925, while a slicer writes #F4A925, and
+// CSS ignores the first form without a word. So both are read the same way here.
+var BARE_HEX_COLOUR = /^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+function cssColour(colour) {
+  var text = String(colour || "").trim();
+  return BARE_HEX_COLOUR.test(text) ? "#" + text : text;
+}
+
 function swatchOf(colour) {
   var swatch = element("span", "swatch");
-  if (colour) { swatch.style.background = colour; }
+  if (colour) { swatch.style.background = cssColour(colour); }
   return swatch;
 }
 

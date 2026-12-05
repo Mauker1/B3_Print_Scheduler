@@ -252,6 +252,11 @@ def check_choosing_a_file(page: Page, filename: str) -> None:
     check("the estimate is shown", "26s" in stats, True)
     check("the bed temperature is shown", "45 °C" in stats, True)
     check("the step for the toolheads is shown", page.is_visible("#step-tools"), True)
+    # The printer reports a toolhead's colour without its #, and CSS drops such a colour without
+    # a word: the swatch beside the picker stayed empty in 0.7.0's first build.
+    drawn = page.eval_on_selector(".tool-pick .swatch",
+                                  "node => getComputedStyle(node).backgroundColor")
+    check("the toolhead's own colour is drawn beside its picker", drawn, "rgb(226, 222, 219)")
     check("a file alone is not enough to schedule", page.is_disabled("#save"), True)
 
 
