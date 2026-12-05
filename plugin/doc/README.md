@@ -18,6 +18,14 @@ address. Pick a file the printer already has, pick when it should start, promise
 clear, and it is scheduled. A job that has not fired yet can be edited or cancelled, and any job
 can be used as the starting point for another.
 
+The top of the page says what the printer is doing and which job is next. Below it, a **Waiting
+for you** card appears only when a job is held and needs an answer from you; everything about
+holds is further down this page. The form is a set of numbered steps (the file, its toolheads,
+when, the printer's own settings, the bed), each marked as it is done, and the ticks beside the
+button say what it is still waiting for. Under the time field, quick picks fill in tomorrow at
+06:00 or 08:00, or tonight at 22:00 while that is still ahead; they only fill in the field, and
+nothing is saved until you press the button.
+
 The file list is newest first, because the file you want is almost always the one you just
 sliced. Each row carries the slicer's own thumbnail, when the file was sliced, when it last
 printed, and how long it takes, and a file nobody has ever printed says so rather than leaving a
@@ -29,9 +37,12 @@ shuffles under you.
 Picking a file shows what it will use: which toolheads, which material and colour in each, how
 long the slicer thinks the printing takes, and what it will heat the bed to. A scheduled job then
 shows the whole thing, setup time included, because the two are not the same and only one of them
-is in the file. If an earlier job is projected to still be printing when this one is due, the page
-says so while you are still looking at it, rather than letting it become a cancellation at six in
-the morning.
+is in the file. The form shows the projected finish as soon as there is a file and a time, before
+you save. If an earlier job is projected to still be printing when this one is due, or this one
+would still be printing when a later job is due, the form says so, naming the other job, while you
+are still looking at it, rather than letting it become a cancellation at six in the morning. The
+job's row says it again once it is saved. Either way it is a warning: what decides is the rule at
+start time, below.
 
 The page needs JavaScript. It is a printer's web interface, and so is everything else on the
 machine.
@@ -164,8 +175,8 @@ So the page adds it, and the number is your printer's, not anybody else's. It is
 printer's own job history and re-read every time the page refreshes. A job says what it is made
 of:
 
+> Should finish between 6:03 and 6:10
 > about 3m to 10m of setup, then 26s of printing
-> should finish between 6:03:55 and 6:10:24
 
 **Each job is measured against prints like itself.** Levelling costs about six and a half
 minutes on the printer this was written against, so a job that asks for it and a job that does

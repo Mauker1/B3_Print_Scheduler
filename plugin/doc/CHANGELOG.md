@@ -5,6 +5,44 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.7.0
+
+A new page: the same scheduler, laid out so the answer to "what happens next, and does anything
+need me?" is the first thing on screen.
+
+- **Out of the experiment channel, into testing.** The scheduler is a public beta from this
+  version: proven on hardware and ready for anyone to try, with features and the page still free
+  to change as reports come in.
+- **A header that answers at a glance.** The printer's state as a coloured badge (ready,
+  printing, paused, bed to clear, not answering), and the next job with its day and time, so a
+  quick look tells you whether six in the morning is going to happen.
+- **Jobs that need you come first.** A job held for the bed, for its toolhead map, or after the
+  scheduler was away now waits in a **Waiting for you** card at the top, with the button that
+  answers it, rather than somewhere down the list. The card is only there while something is
+  waiting.
+- **The form as numbered steps**: the file, its toolheads, when, the printer's own settings, and
+  your word on the bed. Each step fills in as it is done, and the ticks beside the button show
+  what it is still waiting for. Steps a printer has nothing for, such as toolheads on a single
+  extruder machine, are not shown.
+- **The finish time before you save.** As soon as there is a file and a time, the form says when
+  it should finish, from the same measured setup times the job's row uses once it is saved.
+- **An overlap said before you save, both ways round.** If the time you picked falls while an
+  earlier job is still printing, or this print would still be running when a later one is due,
+  the form says which job, so you can move it before anything is cancelled as busy. It is a
+  warning only: the scheduler still decides at start time, as before.
+- **Quick picks under the time field**: tomorrow at 06:00 or 08:00, and tonight at 22:00 while that
+  is still ahead. Each one only fills in the field, so the time is there to check before you save.
+- **Jobs as cards.** The start time large on each card, levelling, timelapse and toolheads chosen by
+  you as tags, and the finish as clock times rather than a full date with seconds. Settled jobs say
+  what became of them with a coloured label, and fold away on a phone.
+- **The look of the other Bespok3d pages**, light and dark, with the file's thumbnail, print time,
+  measured setup, bed temperature and layer count as tiles under the file list.
+- **Dates in the page's language.** A page read in Portuguese on a browser set to English used to
+  name the days and months in English. Dates and times now follow the language the page is read
+  in, and a browser already set to that language keeps its own conventions, such as a 24 hour clock.
+
+Nothing about when a job starts, or when it is refused, changed.
+
 ## 0.6.2
 
 - **Print Scheduler is in the Bespok3d catalog again.** It left the catalog while the app could
