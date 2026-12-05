@@ -5,6 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.7.1
+
+- **A finish that lands within one minute is said as one time.** 0.7.0 started saying finish times
+  to the minute, and on a printer whose setup varies by less than a minute both ends of the range
+  read the same: "Should finish between 18:16 and 18:16". It now says "Should finish around 18:16".
+
 ## 0.7.0
 
 A new page: the same scheduler, laid out so the answer to "what happens next, and does anything

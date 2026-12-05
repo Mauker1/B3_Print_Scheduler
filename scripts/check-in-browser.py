@@ -304,6 +304,7 @@ def check_scheduling(page: Page) -> None:
     check("the job says what it asked the printer for",
           "levelling" in pending and "timelapse" in pending, True)
     check("the finish is a range too", "Should finish between" in pending, True)
+    check_a_range_within_one_minute_is_one_time(page)
     check("the header says what is next", "3DBenchy" in text_of(page, "#next-up"), True)
     check(
         "and does not warn about a setup time it knows",
@@ -462,6 +463,26 @@ def check_the_quick_picks(page: Page) -> None:
     check("for a day ahead", filled > page.evaluate("localInputValue(Date.now() / 1000)"), True)
     check("and saves nothing by itself", page.is_disabled("#save"), True)
     page.fill("#start-at", "")
+
+
+def check_a_range_within_one_minute_is_one_time(page: Page) -> None:
+    """A setup that varies by seconds gives two ends that read the same to the minute.
+
+    0.7.0 said "Should finish between 18:16 and 18:16" on a U1 whose setup ran one to two
+    minutes. Asked of the page's own function, with a job built to land inside one minute.
+    """
+    sentence = page.evaluate(
+        """() => {
+          var start = new Date(2030, 5, 2, 18, 0, 0).getTime() / 1000;
+          var setup = { shortest: 60, typical: 90, longest: 110 };
+          return describeFinish({ start_at: start, projected_finish_from: start + 960,
+                                  projected_finish: start + 990,
+                                  projected_finish_to: start + 1010 }, setup);
+        }"""
+    )
+    check("a range inside one minute is said as one time",
+          sentence.startswith("Should finish around"), True)
+    check("and names that minute", "6:16" in sentence or "18:16" in sentence, True)
 
 
 def check_the_lists_are_in_time_order(page: Page) -> None:
