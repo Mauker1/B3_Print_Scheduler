@@ -35,159 +35,375 @@ PAGE_TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Print Scheduler</title>
 <style>
-:root { color-scheme: light dark; --line: rgba(128,128,128,0.32); --quiet: rgba(128,128,128,0.9); }
+/* Bespok3d's palette, light and dark, and the card language of the Layer Intervalometer page,
+   so two plugins from the same hands look like one family. System fonts and nothing fetched:
+   the printer serves this page with no internet behind it. */
+:root {
+  color-scheme: light dark;
+  --bg: oklch(96.5% 0.008 180); --bg-elev: oklch(99% 0.004 180);
+  --bg-sunken: oklch(93.5% 0.012 180);
+  --ink: oklch(22% 0.02 220); --ink-2: oklch(38% 0.018 220); --ink-3: oklch(54% 0.015 220);
+  --line: oklch(89% 0.012 200); --line-strong: oklch(80% 0.018 200);
+  --accent: oklch(52% 0.1 195); --accent-fg: oklch(99% 0.005 180);
+  --accent-soft: oklch(52% 0.1 195 / 0.18); --accent-tint: oklch(94% 0.025 195);
+  --ok: oklch(50% 0.13 155); --ok-bg: oklch(95% 0.04 155);
+  --warn: oklch(55% 0.14 65); --warn-bg: oklch(96% 0.05 80);
+  --bad: oklch(52% 0.16 25); --bad-bg: oklch(95.5% 0.035 25);
+  --shadow: 0 1px 2px oklch(30% 0.02 60 / 0.06), 0 2px 8px oklch(30% 0.02 60 / 0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(20% 0.012 215); --bg-elev: oklch(24.5% 0.014 215);
+    --bg-sunken: oklch(17% 0.012 215);
+    --ink: oklch(96% 0.006 180); --ink-2: oklch(82% 0.01 200); --ink-3: oklch(64% 0.014 210);
+    --line: oklch(32% 0.014 210); --line-strong: oklch(42% 0.018 205);
+    --accent: oklch(74% 0.11 195); --accent-fg: oklch(16% 0.02 215);
+    --accent-soft: oklch(74% 0.11 195 / 0.24); --accent-tint: oklch(30% 0.05 195);
+    --ok: oklch(78% 0.14 155); --ok-bg: oklch(29% 0.06 155);
+    --warn: oklch(80% 0.13 75); --warn-bg: oklch(29% 0.06 75);
+    --bad: oklch(75% 0.14 25); --bad-bg: oklch(30% 0.06 25);
+    --shadow: 0 1px 2px oklch(0% 0 0 / 0.3), 0 4px 14px oklch(0% 0 0 / 0.25);
+  }
+}
 * { box-sizing: border-box; }
-body {
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  margin: 0 auto; max-width: 46rem; padding: 1.25rem 1rem 3rem; line-height: 1.5;
-}
-h1 { font-size: 1.35rem; margin: 0 0 0.15rem; }
-.tagline { margin: 0 0 0.3rem; color: var(--quiet); }
-h2 { font-size: 1rem; margin: 0 0 0.6rem; }
-section { border: 1px solid var(--line); border-radius: 0.6rem; padding: 1rem;
-  margin-bottom: 1.1rem; }
-label { display: block; font-size: 0.85rem; margin-bottom: 0.15rem; }
-select, input[type=search] { width: 100%; padding: 0.45rem;
-  font: inherit; border: 1px solid var(--line); border-radius: 0.35rem; background: transparent;
-  color: inherit; }
-.finder { display: flex; gap: 0.4rem; }
-/* The native arrow is drawn against the border box and ignores padding-right, so it ends up
-   hard against the edge while the search field's own clear button sits comfortably inside.
-   Turning the native one off and drawing ours is the only way to place it. currentColor keeps
-   it right in both light and dark without a second rule. */
-.picker { position: relative; display: inline-flex; flex: 0 0 auto; }
-.picker select { width: auto; padding-right: 2rem; appearance: none; -webkit-appearance: none; }
-.picker::after {
-  content: ""; position: absolute; right: 0.75rem; top: 50%; pointer-events: none;
-  width: 0.62rem; height: 0.36rem; transform: translateY(-50%); background: currentColor;
-  clip-path: polygon(0 0, 100% 0, 50% 100%); opacity: 0.75;
-}
-.files { max-height: 17rem; overflow-y: auto; margin-top: 0.4rem;
-  border: 1px solid var(--line); border-radius: 0.35rem; }
-.file { display: flex; gap: 0.6rem; align-items: center; width: 100%; text-align: left;
-  border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0.45rem 0.6rem; }
-.file:first-child { border-top: 0; }
-.file[aria-pressed=true] { background: rgba(128,128,128,0.18); }
-.file img, .file .noshot { width: 2.6rem; height: 2.6rem; flex: 0 0 2.6rem; border-radius: 0.3rem;
-  object-fit: contain; background: rgba(128,128,128,0.12); }
-.file-name { font-weight: 600; overflow-wrap: anywhere; font-size: 0.9rem; }
-.row { margin-bottom: 0.8rem; }
-/* The field asks for exactly its own width now that a button sits next to it, rather than
-   stretching across a form it never filled meaningfully. */
-.whenpick { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+[hidden] { display: none !important; }
+body { margin: 0 auto; max-width: 1180px; padding: 16px 16px 40px; background: var(--bg);
+  color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1 { font-size: 20px; margin: 0; } h2 { font-size: 15px; margin: 0; }
+p { margin: 0; }
+input, select, button { font: inherit; color: inherit; }
+label { cursor: pointer; }
+/* For a screen reader only: a sentence the eye already gets from a picture beside it. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; }
+.quiet, .facts { font-size: 13px; color: var(--ink-3); }
+.chip { font: 12px ui-monospace, Menlo, monospace; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+  border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: currentColor; }
+/* Named apart from .warn and .stop, which are whole notices with a border and a box. */
+.pill.is-ok { color: var(--ok); background: var(--ok-bg); }
+.pill.is-warn { color: var(--warn); background: var(--warn-bg); }
+.pill.is-bad { color: var(--bad); background: var(--bad-bg); }
+.pill.is-idle { color: var(--ink-3); background: var(--bg-sunken); }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--bg-sunken);
+  color: var(--ink-2); }
+.tag.mine { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+button { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-strong);
+  background: var(--bg-elev); font-weight: 600; cursor: pointer; }
+button.small { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button.danger { color: var(--bad); }
+button.armed { color: var(--accent-fg); background: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.field, select, input[type=search], input[type=datetime-local] { padding: 7px 10px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg);
+  min-width: 0; }
+.warn { padding: 10px 12px; border-left: 4px solid var(--warn); background: var(--warn-bg);
+  border-radius: 0 10px 10px 0; font-size: 14px; display: flex; flex-direction: column;
+  gap: 6px; align-items: flex-start; }
+.stop { padding: 10px 12px; border-left: 4px solid var(--bad); background: var(--bad-bg);
+  border-radius: 0 10px 10px 0; font-size: 14px; }
+.warn .quiet { color: var(--ink-2); }
+
+.top, .card { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 14px;
+  padding: 16px; box-shadow: var(--shadow); }
+.top { display: grid; gap: 6px 16px; grid-template-columns: 1fr auto; align-items: center;
+  margin-bottom: 16px; }
+.title-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.next-up { text-align: right; min-width: 0; }
+.next-up b { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.top > .wide { grid-column: 1 / -1; }
+.cards { display: flex; flex-direction: column; gap: 16px; }
+.card { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.count { font: 12px ui-monospace, Menlo, monospace; color: var(--ink-3); }
+.attention { border-color: var(--warn); }
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* The form, as numbered steps that fill in as each is done */
+.step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 4px 12px; }
+.step + .step { border-top: 1px solid var(--line); padding-top: 14px; }
+.num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; background: var(--bg-sunken); color: var(--ink-2); }
+.step.done .num { background: var(--accent); color: var(--accent-fg); }
+.step-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.step-title { font-weight: 600; }
+.finder { display: flex; flex-wrap: wrap; gap: 8px; }
+.finder input { flex: 1 1 10rem; }
+.files { list-style: none; margin: 0; padding: 4px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--bg-sunken); display: flex; flex-direction: column;
+  gap: 4px; max-height: 300px; overflow-y: auto; }
+.files > .quiet { padding: 8px; }
+.file { display: grid; grid-template-columns: 52px minmax(0, 1fr) 16px; gap: 12px;
+  align-items: center; width: 100%; text-align: left; padding: 6px 10px 6px 6px;
+  border-radius: 9px; border: 1px solid transparent; background: transparent; font-weight: 400; }
+.file:hover { background: var(--bg-elev); }
+.file[aria-pressed=true] { background: var(--bg-elev); border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft); }
+.file[aria-pressed=true]::after { content: "\2713"; color: var(--accent); font-weight: 700; }
+.file img, .file .noshot { width: 52px; height: 52px; border-radius: 8px; object-fit: contain;
+  background: var(--bg-elev); border: 1px solid var(--line); }
+.file-name, .job-title { font-weight: 600; overflow-wrap: anywhere; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.stat { background: var(--bg-sunken); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere; }
+.stat span { font-size: 12px; color: var(--ink-3); }
+
+#file-facts, #preferences { display: flex; flex-direction: column; gap: 8px; }
+.tools { display: flex; flex-direction: column; gap: 8px; }
+.tool { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px;
+  align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  font-size: 14px; }
+.tool-file, .tool-pick { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tool-pick select { flex: 1; }
+.tool:not(:has(select)) { grid-template-columns: minmax(0, 1fr); }
+.arrow { color: var(--ink-3); }
+.swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-strong);
+  flex: none; background: var(--bg-sunken); }
+.check { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; }
+.check input { margin: 3px 0 0; width: 18px; height: 18px; accent-color: var(--accent);
+  flex: none; }
+
+.whenpick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* One affordance, not two. The native indicator opens the same picker the button does, and two
    controls doing one thing in the same field reads as an accident. */
 .whenpick input[type=datetime-local]::-webkit-calendar-picker-indicator { display: none; }
-.whenpick button { display: inline-flex; align-items: center; gap: 0.4rem; }
-.whenpick button svg { width: 1rem; height: 1rem; fill: currentColor; }
-.whenpick input[type=datetime-local] { width: auto; flex: 0 0 auto; padding: 0.45rem;
-  border: 1px solid var(--line); border-radius: 0.35rem; background: transparent;
-  color: inherit; font: inherit; }
-.check { display: flex; gap: 0.5rem; align-items: flex-start; margin-bottom: 0.5rem;
-  font-size: 0.9rem; }
-.check input { margin-top: 0.25rem; }
-button { font: inherit; padding: 0.45rem 0.9rem; border-radius: 0.35rem;
-  border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
-button.primary { border-color: currentColor; font-weight: 600; }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
-button.link { border: 0; padding: 0.2rem 0.35rem; text-decoration: underline; font-size: 0.85rem; }
-.quiet { color: var(--quiet); font-size: 0.85rem; }
-.warn { border-left: 3px solid #d08b00; padding-left: 0.6rem; margin: 0.6rem 0;
-  font-size: 0.88rem; }
-.stop { border-left: 3px solid #c0392b; padding-left: 0.6rem; margin: 0.6rem 0;
-  font-size: 0.88rem; }
-.heading-row { display: flex; align-items: baseline; justify-content: space-between;
-  gap: 0.6rem; }
-.heading-row h2 { margin-bottom: 0.6rem; }
-button.danger { border-color: #c0392b; color: #c0392b; }
-.job { border-top: 1px solid var(--line); padding: 0.7rem 0;
-  display: flex; gap: 0.6rem; align-items: flex-start; }
-.job:first-child { border-top: 0; }
-.job img, .job .noshot { width: 3.2rem; height: 3.2rem; flex: 0 0 3.2rem; border-radius: 0.3rem;
-  object-fit: contain; background: rgba(128,128,128,0.12); }
-/* Without the zero minimum a long filename refuses to wrap and pushes the row sideways. */
-.job-body { flex: 1 1 auto; min-width: 0; }
-.job-title { font-weight: 600; overflow-wrap: anywhere; }
-.job-actions { margin-top: 0.35rem; display: flex; gap: 0.3rem; flex-wrap: wrap; }
-.tools { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 0.5rem 0; }
-/* One slot to a line once each has a toolhead to choose, because a row of selects that wraps
-   wherever it likes is hard to read as a map. */
-.tools.choosing { flex-direction: column; gap: 0.35rem; }
-.tool .picker select { padding: 0.15rem 1.9rem 0.15rem 0.4rem; font-size: 0.85rem; }
-.tool { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; }
-.swatch { width: 0.95rem; height: 0.95rem; border-radius: 50%; border: 1px solid var(--line); }
-.facts { font-size: 0.85rem; color: var(--quiet); }
-footer { font-size: 0.8rem; color: var(--quiet); display: flex; align-items: baseline;
-         justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.whenpick button { display: inline-flex; align-items: center; gap: 6px; }
+.whenpick button svg { width: 16px; height: 16px; fill: currentColor; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick button { padding: 3px 12px; border-radius: 999px; border-style: dashed; font-size: 13px;
+  font-weight: 500; color: var(--ink-2); background: transparent; }
+.finish { padding: 8px 10px; border-radius: 10px; background: var(--accent-tint);
+  font-size: 14px; font-weight: 600; }
+
+/* A switch that is still the checkbox itself, so a label, a keyboard and a test all reach it
+   the way they reach any other. */
+.toggles { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.toggle { display: flex; align-items: center; gap: 10px; }
+.toggle input { appearance: none; -webkit-appearance: none; margin: 0; flex: none;
+  width: 40px; height: 24px; border-radius: 999px; background: var(--line-strong);
+  position: relative; cursor: pointer; transition: background 0.15s; }
+.toggle input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px;
+  height: 18px; border-radius: 50%; background: white; transition: transform 0.15s; }
+.toggle input:checked { background: var(--accent); }
+.toggle input:checked::before { transform: translateX(16px); }
+.toggle input:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 1px; }
+
+.promise { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px;
+  border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 12px; }
+.promise input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent);
+  flex: none; }
+.promise label { display: flex; flex-direction: column; }
+.promise label b { font-weight: 600; }
+.promise:has(input:checked) { border-color: var(--ok); background: var(--ok-bg); }
+
+.submit { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+  border-top: 1px solid var(--line); padding-top: 14px; }
+.submit #save { padding: 10px 22px; font-size: 16px; }
+.submit-row { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; width: 100%; }
+.needed { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap;
+  gap: 4px 14px; font-size: 13px; color: var(--ink-3); }
+.needed li::before { content: "\25CB"; margin-right: 5px; }
+.needed li.have { color: var(--ok); }
+.needed li.have::before { content: "\2713"; }
+#form-problem:empty, #save-blocked:empty { display: none; }
+
+/* The jobs, each a card with its time in a block of its own */
+.jobs { display: flex; flex-direction: column; gap: 10px; }
+.job { display: grid; grid-template-columns: minmax(76px, max-content) minmax(0, 1fr); gap: 12px;
+  padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.when { border-radius: 10px; background: var(--accent-tint); color: var(--accent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 6px 10px; text-align: center; line-height: 1.2; }
+.when span { font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.02em; white-space: nowrap; }
+.when b { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.job.held .when { background: var(--warn-bg); color: var(--warn); }
+.job-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.job-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.job-head img, .job-head .noshot { width: 32px; height: 32px; border-radius: 6px; flex: none;
+  object-fit: contain; background: var(--bg-elev); border: 1px solid var(--line); }
+.job-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.job .warn, .job .stop { margin-top: 4px; }
+/* A settled job is history: one line of what became of it, and no time block. */
+.settled-list .job { grid-template-columns: minmax(0, 1fr); }
+.settled-list .job-actions { margin-top: 2px; }
+
+details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center;
+  gap: 10px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary .count { margin-left: auto; }
+details.fold > summary::after { content: "\203A"; color: var(--ink-3); font-size: 20px;
+  transition: transform 0.15s; }
+details.fold[open] > summary::after { transform: rotate(90deg); }
+details.fold[open] > summary { margin-bottom: 12px; }
+.fold-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
+.fold-foot:empty { display: none; }
+
+footer { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  flex-wrap: wrap; margin-top: 16px; padding: 0 4px; font-size: 13px; color: var(--ink-3); }
+#language-pick { display: flex; align-items: center; gap: 8px; }
+
+@media (min-width: 860px) {
+  .cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
+  .attention { grid-column: span 12; }
+  .form { grid-column: span 7; }
+  .side { grid-column: span 5; }
+}
+@media (max-width: 859px) {
+  .top { grid-template-columns: 1fr; }
+  .next-up { text-align: left; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tool { grid-template-columns: minmax(0, 1fr); }
+  .tool .arrow { display: none; }
+  /* The time goes across the top of the card, so the rest keeps the width it needs. */
+  .job { grid-template-columns: minmax(0, 1fr); }
+  .when { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 6px 12px; }
+  /* The button stays in reach on a phone, however far down the form somebody is. */
+  .submit { position: sticky; bottom: 0; background: var(--bg-elev); margin: 0 -16px -16px;
+    padding: 12px 16px; border-radius: 0 0 14px 14px;
+    box-shadow: 0 -6px 16px oklch(30% 0.02 60 / 0.08); }
+  .submit #save { width: 100%; }
+}
 </style>
 </head>
 <body>
-<h1>Print Scheduler</h1>
-<p class="tagline" data-i18n="page.tagline">Start a print at a time you choose.</p>
-<p class="quiet" id="printer-line" data-i18n="page.asking-the-printer">Asking the printer...</p>
-<div id="clock-warning"></div>
-<div id="settings-warning"></div>
-
-<section>
-<h2 id="form-heading" data-i18n="page.schedule-a-print">Schedule a print</h2>
-<div class="row">
-  <label for="file-search" data-i18n="page.file-on-the-printer">File already on the printer</label>
-  <div class="finder">
-    <input type="search" id="file-search" placeholder="Search by name" autocomplete="off"
-      data-i18n-placeholder="page.search-by-name">
-    <span class="picker"><select id="file-sort" aria-label="Sort the files"
-      data-i18n-aria-label="page.sort-the-files">
-      <option value="newest" data-i18n="page.sort-newest">Newest first</option>
-      <option value="oldest" data-i18n="page.sort-oldest">Oldest first</option>
-      <option value="printed" data-i18n="page.sort-printed">Last printed</option>
-      <option value="name" data-i18n="page.sort-name">Name A to Z</option>
-      <option value="name-back" data-i18n="page.sort-name-back">Name Z to A</option>
-    </select></span>
+<header class="top">
+  <div class="title-row">
+    <h1>Print Scheduler</h1>
+    <span class="chip">__VERSION__</span>
+    <span class="pill is-idle" id="printer-pill" data-i18n="page.pill-asking">Asking</span>
   </div>
-  <div id="file-list" class="files"><p class="quiet" data-i18n="page.loading">Loading...</p></div>
-  <p class="quiet" id="file-count"></p>
-</div>
-<div id="file-facts"></div>
-<div class="row">
-  <label for="start-at" data-i18n="page.start-it-at">Start it at</label>
-  <div class="whenpick">
-    <input type="datetime-local" id="start-at">
-    <button type="button" id="pick-time"><span data-i18n="page.pick-a-time">Pick a time</span><svg
-      viewBox="0 0 24 24" aria-hidden="true"
-      ><path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0
-      0-2-2h-2V2h-2v2H9V2H7zm12 7v10H5V9h14z"/></svg></button>
+  <div class="next-up" id="next-up" hidden></div>
+  <p class="quiet wide tagline" data-i18n="page.tagline">Start a print at a time you choose.</p>
+  <p class="quiet wide" id="printer-line"
+    data-i18n="page.asking-the-printer">Asking the printer...</p>
+  <div class="wide" id="clock-warning"></div>
+  <div class="wide" id="settings-warning"></div>
+</header>
+
+<main class="cards">
+
+<section class="card attention" id="attention" hidden>
+  <div class="card-head">
+    <h2 data-i18n="page.waiting-for-you">Waiting for you</h2>
+    <span class="pill is-warn" id="attention-count"></span>
   </div>
-  <p class="quiet" id="start-help"></p>
-</div>
-<div id="preferences"></div>
-<div id="form-bed-warning"></div>
-<div class="check">
-  <input type="checkbox" id="bed-clear">
-  <label for="bed-clear" data-i18n="page.bed-will-be-clear">The bed will be clear. The printer
-  cannot see it, so this is your word, not a check.</label>
-</div>
-<div class="job-actions">
-  <button class="primary" id="save" aria-describedby="save-blocked" disabled
-    data-i18n="page.schedule-it">Schedule it</button>
-  <button class="link" id="stop-editing" hidden data-i18n="page.stop-editing">Stop editing</button>
-</div>
-<p class="quiet" id="save-blocked"></p>
-<div id="form-problem"></div>
+  <div id="held-notice"></div>
+  <div id="waiting" class="jobs"></div>
 </section>
 
-<section>
-<h2 data-i18n="page.scheduled">Scheduled</h2>
-<div id="held-notice"></div>
-<div id="pending"><p class="quiet" data-i18n="page.loading">Loading...</p></div>
+<section class="card form">
+<div class="card-head">
+  <h2 id="form-heading" data-i18n="page.schedule-a-print">Schedule a print</h2>
+  <button class="small" id="stop-editing" hidden data-i18n="page.stop-editing">Stop editing</button>
+</div>
+
+<div class="step" id="step-file">
+  <span class="num">1</span>
+  <div class="step-body">
+    <label class="step-title" for="file-search"
+      data-i18n="page.file-on-the-printer">File already on the printer</label>
+    <div class="finder">
+      <input type="search" id="file-search" placeholder="Search by name" autocomplete="off"
+        data-i18n-placeholder="page.search-by-name">
+      <select id="file-sort" aria-label="Sort the files" data-i18n-aria-label="page.sort-the-files">
+        <option value="newest" data-i18n="page.sort-newest">Newest first</option>
+        <option value="oldest" data-i18n="page.sort-oldest">Oldest first</option>
+        <option value="printed" data-i18n="page.sort-printed">Last printed</option>
+        <option value="name" data-i18n="page.sort-name">Name A to Z</option>
+        <option value="name-back" data-i18n="page.sort-name-back">Name Z to A</option>
+      </select>
+    </div>
+    <div id="file-list" class="files"><p class="quiet" data-i18n="page.loading">Loading...</p></div>
+    <p class="quiet" id="file-count"></p>
+    <div id="file-stats" class="stats" hidden></div>
+  </div>
+</div>
+
+<div class="step" id="step-tools" hidden>
+  <span class="num">2</span>
+  <div class="step-body">
+    <span class="step-title" data-i18n="page.toolheads">Toolheads</span>
+    <div id="file-facts"></div>
+  </div>
+</div>
+
+<div class="step" id="step-when">
+  <span class="num" data-step-number>2</span>
+  <div class="step-body">
+    <label class="step-title" for="start-at" data-i18n="page.start-it-at">When</label>
+    <div class="whenpick">
+      <input type="datetime-local" id="start-at">
+      <button type="button" id="pick-time"><span data-i18n="page.pick-a-time">Pick a time</span><svg
+        viewBox="0 0 24 24" aria-hidden="true"
+        ><path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0
+        0-2-2h-2V2h-2v2H9V2H7zm12 7v10H5V9h14z"/></svg></button>
+    </div>
+    <div class="quick" id="quick-picks"></div>
+    <p class="quiet" id="start-help"></p>
+    <p class="finish" id="finish-preview" hidden></p>
+    <div id="overlap-preview"></div>
+  </div>
+</div>
+
+<div class="step done" id="step-options" hidden>
+  <span class="num" data-step-number>3</span>
+  <div class="step-body">
+    <span class="step-title" data-i18n="page.on-the-printer">On the printer</span>
+    <div id="preferences"></div>
+  </div>
+</div>
+
+<div class="step" id="step-bed">
+  <span class="num" data-step-number>3</span>
+  <div class="step-body">
+    <div id="form-bed-warning"></div>
+    <div class="promise">
+      <input type="checkbox" id="bed-clear">
+      <label for="bed-clear"><b data-i18n="page.bed-will-be-clear">The bed will be clear</b><span
+        class="quiet" data-i18n="page.bed-is-your-word">The printer cannot see it, so this is
+        your word, not a check.</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="submit">
+  <div class="submit-row">
+    <button class="primary" id="save" aria-describedby="save-blocked" disabled
+      data-i18n="page.schedule-it">Schedule it</button>
+    <ul class="needed" id="save-checklist" aria-hidden="true"></ul>
+  </div>
+  <p class="quiet sr-only" id="save-blocked"></p>
+  <div id="form-problem"></div>
+</div>
 </section>
 
-<section>
-<div class="heading-row">
-  <h2 data-i18n="page.already-settled">Already settled</h2>
-  <div id="clear-settled"></div>
-</div>
-<div id="settled"><p class="quiet" data-i18n="page.loading">Loading...</p></div>
+<div class="side">
+<section class="card">
+  <div class="card-head">
+    <h2 data-i18n="page.scheduled">Scheduled</h2>
+    <span class="count" id="pending-count"></span>
+  </div>
+  <div id="pending" class="jobs"><p class="quiet" data-i18n="page.loading">Loading...</p></div>
 </section>
+
+<section class="card">
+  <details class="fold" id="settled-fold">
+    <summary><h2 data-i18n="page.already-settled">Already settled</h2><span class="count"
+      id="settled-count"></span></summary>
+    <div id="settled" class="jobs settled-list"><p class="quiet"
+      data-i18n="page.loading">Loading...</p></div>
+    <div class="fold-foot" id="clear-settled"></div>
+  </details>
+</section>
+</div>
+</main>
 
 <footer>
   <span>print-scheduler __VERSION__</span>
@@ -304,7 +520,7 @@ var FILES_REFRESH_MILLISECONDS = 15000;
 // `chosenMap` is null while the scheduler chooses, and slot to toolhead once the person has
 // changed any one of them. `acknowledged` holds the slots the person has agreed may print from
 // a different material, and is never carried into another job: agreeing once is for this one.
-var state = { jobs: [], printer: null, summary: null, editing: null,
+var state = { jobs: [], printer: null, summary: null, editing: null, setup: null,
               files: [], chosen: "", armedToClear: false, dismissing: false,
               chosenMap: null, acknowledged: {} };
 // A long list is slow to build and pointless to read. Past this, search is the way in.
@@ -347,9 +563,18 @@ function postJson(path, body) {
   });
 }
 
+// Dates and times in the language the page is read in. Where the browser already speaks that
+// language, its own variety wins, so a reader in Britain keeps a 24 hour clock on an English page;
+// where it does not, the page's language decides, so a Portuguese page never says "Sun".
+function dateLocale() {
+  var browser = (navigator.language || "").toLowerCase();
+  var primary = language.split("-")[0].toLowerCase();
+  return browser.split("-")[0] === primary ? undefined : language;
+}
+
 function whenLocal(epochSeconds) {
   if (!epochSeconds) { return t("page.an-unknown-time"); }
-  return new Date(epochSeconds * 1000).toLocaleString();
+  return new Date(epochSeconds * 1000).toLocaleString(dateLocale());
 }
 
 function howLong(seconds) {
@@ -382,8 +607,11 @@ function sameDay(first, second) {
   return new Date(first * 1000).toDateString() === new Date(second * 1000).toDateString();
 }
 
-function whenLocalTime(epochSeconds) {
-  return new Date(epochSeconds * 1000).toLocaleTimeString();
+// A finish said as briefly as it can be: the clock time alone on the day the job starts, the day
+// as well when it runs past midnight. Seconds were never information here, only noise.
+function finishMoment(epochSeconds, startAt) {
+  if (sameDay(epochSeconds, startAt)) { return clockTime(epochSeconds); }
+  return dayWord(epochSeconds) + " " + clockTime(epochSeconds);
 }
 
 // A single clock time is a claim this printer cannot support: its setup time comes in two
@@ -394,11 +622,11 @@ function describeFinish(job, setup) {
   var to = job.projected_finish_to;
   if (setupVaries(setup) && from && to && from !== to) {
     return t("page.finish-between",
-             { from: whenLocal(from), to: sameDay(from, to) ? whenLocalTime(to) : whenLocal(to) });
+             { from: finishMoment(from, job.start_at), to: finishMoment(to, job.start_at) });
   }
   // Two whole sentences rather than one with a clause bolted on: where the clause goes is a
   // decision each language makes for itself.
-  var when = { when: whenLocal(job.projected_finish) };
+  var when = { when: finishMoment(job.projected_finish, job.start_at) };
   return setup ? t("page.finish-around", when) : t("page.finish-around-without-setup", when);
 }
 
@@ -425,9 +653,25 @@ function describePrinter(printer) {
   return t("page.idle-and-ready");
 }
 
+// The pill at the top is the same reading in two words and a colour, for the reader who only
+// glances. The sentence under it stays, because it is the one that says why.
+function printerPill(printer) {
+  if (!printer.reachable) { return ["bad", t("page.pill-not-answering")]; }
+  if (printer.print_state === "printing") { return ["ok", t("page.pill-printing")]; }
+  if (printer.print_state === "paused") { return ["warn", t("page.pill-paused")]; }
+  if (showsAFinishedPrint(printer)) { return ["warn", t("page.pill-bed-to-clear")]; }
+  if (printer.klipper_state !== "ready") { return ["warn", t("page.pill-not-ready")]; }
+  return ["ok", t("page.pill-ready")];
+}
+
 function renderPrinter() {
   var printer = state.printer;
   if (!printer) { return; }
+  var pill = printerPill(printer);
+  var pillNode = document.getElementById("printer-pill");
+  pillNode.className = "pill is-" + pill[0];
+  pillNode.textContent = pill[1];
+  pillNode.removeAttribute("data-i18n");
   var tolerance = Math.round(printer.tolerance_minutes);
   document.getElementById("printer-line").textContent = t("page.printer-line", {
     printer: describePrinter(printer),
@@ -550,22 +794,16 @@ function mismatchedColours(plan) {
 function renderFileFacts() {
   var target = document.getElementById("file-facts");
   var summary = state.summary;
-  if (!summary) { replaceChildren(target, []); return; }
+  renderFileStats(summary);
+  // The step is there only while there is a file whose filaments it can describe.
+  document.getElementById("step-tools").hidden = !summary;
+  if (!summary) { replaceChildren(target, []); numberTheSteps(); return; }
 
   var choosing = aMapApplies(summary);
   var parts = [];
   if (summary.tools.length) {
     var tools = element("div", choosing ? "tools choosing" : "tools");
-    summary.tools.forEach(function (tool) {
-      var entry = element("div", "tool");
-      var swatch = element("span", "swatch");
-      if (tool.colour) { swatch.style.background = tool.colour; }
-      entry.appendChild(swatch);
-      // With a picker beside it the line names no toolhead: the picker already does.
-      entry.appendChild(element("span", null, describeSlot(tool, choosing ? null : summary.plan)));
-      if (choosing) { entry.appendChild(toolheadPicker(tool)); }
-      tools.appendChild(entry);
-    });
+    summary.tools.forEach(function (tool) { tools.appendChild(slotRow(tool, summary, choosing)); });
     parts.push(tools);
   } else {
     parts.push(element("p", "quiet", t("page.no-material-stated")));
@@ -574,22 +812,6 @@ function renderFileFacts() {
   var short = filamentWarning(shortOfFilament(summary));
   if (short) { parts.push(short); }
 
-  var facts = [];
-  var duration = howLong(summary.estimated_seconds);
-  if (duration) { facts.push(t("page.about-this-long", { duration: duration })); }
-  if (summary.bed_temperature) {
-    facts.push(t("page.bed-temperature", { degrees: summary.bed_temperature }));
-  }
-  if (summary.chamber_temperature) {
-    facts.push(t("page.chamber-temperature", { degrees: summary.chamber_temperature }));
-  }
-  if (summary.layer_count) {
-    facts.push(t("page.layer-count", { count: summary.layer_count }));
-  }
-  if (facts.length) {
-    parts.push(element("p", "facts", joinedWith("list.separator", facts)));
-  }
-
   if (summary.plan && !summary.plan.applicable && summary.tools.length > 1) {
     parts.push(element("p", "quiet", t("page.no-toolhead-tracking")));
   }
@@ -597,19 +819,67 @@ function renderFileFacts() {
   // The scheduler's own reasons only while the scheduler is choosing. Once the person has
   // chosen, its map is not the one that will run, and its complaints about it are beside the
   // point.
-  if (state.chosenMap) {
-    replaceChildren(target, parts);
-    return;
-  }
-  if (planProblem(summary.plan)) {
+  if (!state.chosenMap && planProblem(summary.plan)) {
     parts.push(element("p", "stop", planProblem(summary.plan)));
     if (choosing) { parts.push(element("p", "quiet", t("page.choose-them-yourself"))); }
-  } else if (mismatchedColours(summary.plan).length) {
+  } else if (!state.chosenMap && mismatchedColours(summary.plan).length) {
     parts.push(element("p", "warn", t("page.colour-mismatch", {
       slots: joinedWith("list.separator-clauses", mismatchedColours(summary.plan))
     })));
   }
   replaceChildren(target, parts);
+  numberTheSteps();
+}
+
+// One slot to a row: what the file wants, and beside it the toolhead it will come from. With a
+// picker beside it the slot's own line names no toolhead: the picker already does.
+function slotRow(tool, summary, choosing) {
+  var row = element("div", "tool");
+  var wanted = element("span", "tool-file");
+  wanted.appendChild(swatchOf(tool.colour));
+  wanted.appendChild(element("span", null, describeSlot(tool, choosing ? null : summary.plan)));
+  row.appendChild(wanted);
+  if (!choosing) { return row; }
+  row.appendChild(element("span", "arrow", "→"));
+  var pick = element("span", "tool-pick");
+  var loaded = loadedToolhead(toolheadFor(tool.slot));
+  pick.appendChild(swatchOf(loaded && loaded.present ? loaded.colour : ""));
+  pick.appendChild(toolheadPicker(tool));
+  row.appendChild(pick);
+  return row;
+}
+
+function swatchOf(colour) {
+  var swatch = element("span", "swatch");
+  if (colour) { swatch.style.background = colour; }
+  return swatch;
+}
+
+// What the file says about itself, as tiles. The setup tile is the printer's own measurement for
+// the levelling choice on the form, because that choice is most of the difference.
+function renderFileStats(summary) {
+  var target = document.getElementById("file-stats");
+  var tiles = [];
+  if (summary) {
+    tiles.push([howLong(summary.estimated_seconds), t("page.stat-printing")]);
+    tiles.push([describeSetup(setupForTheForm()), t("page.stat-setup")]);
+    if (summary.bed_temperature) {
+      tiles.push([t("page.degrees", { degrees: summary.bed_temperature }), t("page.stat-bed")]);
+    }
+    if (summary.chamber_temperature) {
+      tiles.push([t("page.degrees", { degrees: summary.chamber_temperature }),
+                  t("page.stat-chamber")]);
+    }
+    if (summary.layer_count) { tiles.push([String(summary.layer_count), t("page.stat-layers")]); }
+  }
+  var shown = tiles.filter(function (tile) { return Boolean(tile[0]); });
+  target.hidden = !shown.length;
+  replaceChildren(target, shown.map(function (tile) {
+    var stat = element("div", "stat");
+    stat.appendChild(element("b", null, tile[0]));
+    stat.appendChild(element("span", null, tile[1]));
+    return stat;
+  }));
 }
 
 // ---- choosing the toolheads yourself ----------------------------------------------------------
@@ -661,9 +931,7 @@ function toolheadPicker(tool) {
   });
   select.value = current === null ? "" : String(current);
   select.addEventListener("change", function () { chooseToolhead(tool.slot, select.value); });
-  var wrapper = element("span", "picker");
-  wrapper.appendChild(select);
-  return wrapper;
+  return select;
 }
 
 function chooseToolhead(slot, value) {
@@ -728,10 +996,12 @@ function slotsSharingAToolhead() {
 function aboutTheChosenMap() {
   var parts = [];
   if (state.chosenMap) {
-    var chosen = element("p", "quiet", t("page.you-chose-the-toolheads"));
-    chosen.appendChild(document.createTextNode(" "));
+    var chosen = element("div", "warn");
+    chosen.appendChild(element("p", null, t("page.you-chose-the-toolheads")));
     chosen.appendChild(actionButton(t("page.back-to-automatic"), backToAutomatic));
     parts.push(chosen);
+  } else {
+    parts.push(element("p", "quiet", t("page.picked-by-the-scheduler")));
   }
   slotsSharingAToolhead().forEach(function (sentence) {
     parts.push(element("p", "warn", sentence));
@@ -830,16 +1100,42 @@ function planProblem(plan) {
 
 function renderPreferences() {
   var target = document.getElementById("preferences");
-  if (!state.printer || !state.printer.supports_print_preferences) {
+  var offered = Boolean(state.printer && state.printer.supports_print_preferences);
+  document.getElementById("step-options").hidden = !offered;
+  numberTheSteps();
+  if (!offered) {
     replaceChildren(target, []);
     return;
   }
   if (document.getElementById("level-bed")) { return; }
+  var toggles = element("div", "toggles");
+  toggles.appendChild(toggle("level-bed", t("page.level-the-bed"), true));
+  toggles.appendChild(toggle("record-timelapse", t("page.record-a-timelapse"), true));
   replaceChildren(target, [
-    checkbox("level-bed", t("page.level-the-bed"), true),
-    checkbox("record-timelapse", t("page.record-a-timelapse"), true),
+    toggles,
     element("p", "quiet", t("page.preferences-are-the-printer-s"))
   ]);
+  // Levelling is most of the difference in setup time, so the tiles and the finish follow it.
+  document.getElementById("level-bed").addEventListener("change", function () {
+    renderFileStats(state.summary);
+    refreshSaveButton();
+  });
+}
+
+// A checkbox drawn as a switch. It stays a checkbox, so everything that reads one still works.
+function toggle(id, labelText, checked) {
+  var wrapper = checkbox(id, labelText, checked);
+  wrapper.className = "toggle";
+  return wrapper;
+}
+
+// The steps are numbered by what is on screen: a printer with no toolheads to map or no
+// settings of its own to offer shows fewer of them, and a gap in the count reads as a bug.
+function numberTheSteps() {
+  var shown = document.querySelectorAll(".step:not([hidden]) .num");
+  for (var position = 0; position < shown.length; position += 1) {
+    shown[position].textContent = String(position + 1);
+  }
 }
 
 function checkbox(id, labelText, checked) {
@@ -884,17 +1180,29 @@ function whyItDidNotRun(job) {
   return job.detail || "";
 }
 
-// What this job asked the printer for. Invisible once a job was scheduled until now, and
-// worth seeing: levelling is most of the difference between a two minute setup and a ten
-// minute one, so this is the reason two rows can carry very different times.
-function describeChoices(job) {
-  var parts = [];
-  if (job.level_bed === true) { parts.push(t("page.levelling")); }
-  else if (job.level_bed === false) { parts.push(t("page.no-levelling")); }
-  if (job.record_timelapse === true) { parts.push(t("page.timelapse")); }
-  else if (job.record_timelapse === false) { parts.push(t("page.no-timelapse")); }
-  if (job.toolheads_chosen) { parts.push(t("page.toolheads-chosen-by-you")); }
-  return parts.length ? joinedWith("list.separator", parts) : null;
+// What this job asked the printer for, as tags. Invisible once a job was scheduled until 0.1, and
+// worth seeing: levelling is most of the difference between a two minute setup and a ten minute
+// one, so this is the reason two rows can carry very different times.
+function choicesOf(job) {
+  var tags = [];
+  if (job.level_bed === true) { tags.push([t("page.levelling"), "tag"]); }
+  else if (job.level_bed === false) { tags.push([t("page.no-levelling"), "tag"]); }
+  if (job.record_timelapse === true) { tags.push([t("page.timelapse"), "tag"]); }
+  else if (job.record_timelapse === false) { tags.push([t("page.no-timelapse"), "tag"]); }
+  if (job.toolheads_chosen) { tags.push([t("page.toolheads-chosen-by-you"), "tag mine"]); }
+  return tags;
+}
+
+// A space between the tags, so the row still reads as words to anything that reads its text.
+function tagsOf(job) {
+  var choices = choicesOf(job);
+  if (!choices.length) { return null; }
+  var row = element("div", "tags");
+  choices.forEach(function (choice, position) {
+    if (position) { row.appendChild(document.createTextNode(" ")); }
+    row.appendChild(element("span", choice[1], choice[0]));
+  });
+  return row;
 }
 
 // The job payload does not carry the file's details, and asking the printer for them on every
@@ -918,34 +1226,87 @@ function jobThumbnail(job) {
   return picture;
 }
 
+function isHeld(job) { return job.state === "scheduled" && Boolean(job.hold_reason); }
+
+function isSettled(job) { return job.state === "started" || job.state === "cancelled"; }
+
+// The word above a time: today and tomorrow by name, any other day by the browser's own
+// weekday, because those are the two a person checks a schedule for.
+function dayWord(epochSeconds) {
+  var moment = new Date(epochSeconds * 1000);
+  var today = new Date();
+  var tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  if (moment.toDateString() === today.toDateString()) { return t("page.today"); }
+  if (moment.toDateString() === tomorrow.toDateString()) { return t("page.tomorrow"); }
+  return moment.toLocaleDateString(dateLocale(), { weekday: "short" });
+}
+
+function clockTime(epochSeconds) {
+  return new Date(epochSeconds * 1000).toLocaleTimeString(dateLocale(),
+    { hour: "numeric", minute: "2-digit" });
+}
+
+function shortDate(epochSeconds) {
+  return new Date(epochSeconds * 1000).toLocaleDateString(dateLocale(),
+    { day: "numeric", month: "short" });
+}
+
+// The time, large, for the eye. The sentence in the card says the same for a screen reader, so
+// this block is hidden from one.
+function timeBlock(job) {
+  var block = element("div", "when");
+  block.setAttribute("aria-hidden", "true");
+  block.appendChild(element("span", null, dayWord(job.start_at)));
+  block.appendChild(element("b", null, clockTime(job.start_at)));
+  block.appendChild(element("span", null, shortDate(job.start_at)));
+  return block;
+}
+
+function settledPill(job) {
+  if (job.state === "started") { return element("span", "pill is-ok", t("state.started")); }
+  if (job.detail_key === "detail.cancelled-by-you") {
+    return element("span", "pill is-idle", t("state.cancelled"));
+  }
+  return element("span", "pill is-bad", t("page.pill-did-not-run"));
+}
+
 function renderJob(job) {
-  var card = element("div", "job");
-  card.appendChild(jobThumbnail(job));
-  // Everything else goes beside the picture rather than under it.
+  var settled = isSettled(job);
+  var card = element("div", isHeld(job) ? "job held" : "job");
+  if (!settled) { card.appendChild(timeBlock(job)); }
   var body = element("div", "job-body");
   card.appendChild(body);
-  body.appendChild(element("div", "job-title", job.filename));
-  body.appendChild(element("div", "quiet", jobHeadline(job)));
-
-  var choices = describeChoices(job);
-  if (choices) { body.appendChild(element("div", "quiet", choices)); }
+  if (settled) {
+    var pillRow = element("div");
+    pillRow.appendChild(settledPill(job));
+    body.appendChild(pillRow);
+  }
+  var head = element("div", "job-head");
+  head.appendChild(jobThumbnail(job));
+  head.appendChild(element("span", "job-title", job.filename));
+  body.appendChild(head);
+  // A plain start time is what the block beside it already shows, so it is said only to a
+  // screen reader. Everything else this line can say, the block cannot.
+  var plainStart = job.state === "scheduled" && !job.hold_reason;
+  body.appendChild(element("p", plainStart ? "quiet sr-only" : "quiet", jobHeadline(job)));
 
   if (job.state === "scheduled" && job.projected_finish) {
+    body.appendChild(element("p", "quiet", describeFinish(job, job.setup)));
     var printing = howLong(job.estimated_seconds);
     var setup = describeSetup(job.setup);
     if (setup && printing) {
-      body.appendChild(element("div", "facts",
+      body.appendChild(element("p", "facts",
         t("page.setup-then-printing", { setup: setup, printing: printing })));
     }
-    body.appendChild(element("div", "facts", describeFinish(job, job.setup)));
   }
+  var tags = tagsOf(job);
+  if (tags) { body.appendChild(tags); }
   // Only a job that is still scheduled can be waiting on you. A settled row carrying the flag
   // is either history from before it was cleared at cancellation, or a bug; either way saying
   // "waiting for your confirmation" about a job that already ran is worse than saying nothing.
   if (job.hold_reason === "long-silence" && job.state === "scheduled") {
-    // Short on purpose. The banner above the list has already said that nothing starts until
-    // you confirm; this marker exists for a list long enough that the banner has scrolled away,
-    // and saying it twice in three lines is how a warning stops being read.
+    // Short on purpose. The banner above it has already said that nothing starts until you
+    // confirm; this marker is for the row read on its own.
     body.appendChild(element("p", "warn", t("page.waiting-for-your-confirmation")));
   }
   if (job.hold_reason === "bed-not-confirmed" && job.state === "scheduled") {
@@ -965,22 +1326,25 @@ function renderJob(job) {
     // The printer's own words, passed through: translating a machine's message makes it
     // unsearchable and unreportable.
     body.appendChild(
-      element("div", "facts", t("page.the-printer-says", { what: job.printer_says })));
+      element("p", "facts", t("page.the-printer-says", { what: job.printer_says })));
   } else if (job.state === "started") {
-    body.appendChild(element("div", "facts", t("page.no-record-of-how-it-went")));
+    body.appendChild(element("p", "facts", t("page.no-record-of-how-it-went")));
   }
 
   var actions = element("div", "job-actions");
-  if (job.state === "started" || job.state === "cancelled") {
-    actions.appendChild(actionButton(t("page.remove"), function () { forgetJob(job); }));
-  }
   if (job.state === "scheduled") {
     actions.appendChild(actionButton(t("page.edit"), function () { startEditing(job); }));
-    actions.appendChild(actionButton(t("page.cancel"), function () { cancelJob(job); }));
   }
   actions.appendChild(
     actionButton(t("page.schedule-another-like-this"), function () { copyInto(job); }));
+  if (job.state === "scheduled") {
+    actions.appendChild(actionButton(t("page.cancel"), function () { cancelJob(job); }, "danger"));
+  }
+  if (settled) {
+    actions.appendChild(actionButton(t("page.remove"), function () { forgetJob(job); }));
+  }
   body.appendChild(actions);
+  if (state.editing === job.job_id) { card.style.borderColor = "var(--accent)"; }
   return card;
 }
 
@@ -1065,8 +1429,8 @@ function startNow(job) {
     });
 }
 
-function actionButton(label, whenClicked) {
-  var button = element("button", "link", label);
+function actionButton(label, whenClicked, look) {
+  var button = element("button", look ? "small " + look : "small", label);
   button.type = "button";
   button.addEventListener("click", whenClicked);
   return button;
@@ -1093,22 +1457,47 @@ function byNewestSettledFirst(a, b) {
 
 function renderJobs() {
   var pending = state.jobs.filter(function (job) {
-    return job.state === "scheduled" || job.state === "starting";
+    return (job.state === "scheduled" || job.state === "starting") && !isHeld(job);
   }).sort(bySoonestFirst);
-  var settled = state.jobs.filter(function (job) {
-    return job.state === "started" || job.state === "cancelled";
-  }).sort(byNewestSettledFirst);
+  // A held job is not on its way to starting: it waits for a person, so it is shown where a
+  // person looks first rather than in the list of what happens next.
+  var waiting = state.jobs.filter(isHeld).sort(bySoonestFirst);
+  var settled = state.jobs.filter(isSettled).sort(byNewestSettledFirst);
 
   // Only the long silence belongs in the banner. A job waiting for the bed asks its own
   // question on its own row, and "the scheduler was not running" would be untrue about it.
-  renderHeldNotice(pending.filter(function (job) { return job.hold_reason === "long-silence"; }));
+  renderHeldNotice(waiting.filter(function (job) { return job.hold_reason === "long-silence"; }));
+  document.getElementById("attention").hidden = !waiting.length;
+  document.getElementById("attention-count").textContent =
+    t("page.jobs-held", { count: waiting.length });
+  replaceChildren(document.getElementById("waiting"), waiting.map(renderJob));
   replaceChildren(document.getElementById("pending"),
     pending.length ? pending.map(renderJob)
                    : [element("p", "quiet", t("page.nothing-scheduled"))]);
   replaceChildren(document.getElementById("settled"),
     settled.length ? settled.map(renderJob)
                    : [element("p", "quiet", t("page.nothing-settled-yet"))]);
+  document.getElementById("pending-count").textContent = pending.length ? pending.length : "";
+  document.getElementById("settled-count").textContent = settled.length ? settled.length : "";
   renderClearButton(settled.length);
+  renderNextUp(pending);
+  refreshThePreviews();
+}
+
+// What happens next, in the header, so a glance at the page answers the question it exists for.
+function renderNextUp(pending) {
+  var target = document.getElementById("next-up");
+  var next = pending.filter(function (job) { return job.state === "scheduled"; })[0];
+  target.hidden = !next;
+  if (!next) { replaceChildren(target, []); return; }
+  replaceChildren(target, [
+    element("span", "quiet", t("page.next-up")),
+    element("b", null, next.filename),
+    element("span", "quiet", t("page.next-up-when", {
+      day: dayWord(next.start_at), time: clockTime(next.start_at),
+      count: { message: "page.scheduled-count", values: { count: pending.length } }
+    }))
+  ]);
 }
 
 // ---- the form ---------------------------------------------------------------------------------
@@ -1120,33 +1509,174 @@ function refreshSaveButton() {
   // The scheduler's own map failing makes a file unschedulable only while the scheduler is
   // choosing. The service refuses it too; this is so the button says so first.
   var unplannable = Boolean(state.summary && !state.chosenMap && planProblem(state.summary.plan));
+  var toolheadsMissing = [];
+  slotsWithoutAToolhead().forEach(function (tool) {
+    toolheadsMissing.push(t("page.a-toolhead-for-slot", { slot: tool.slot }));
+  });
+  slotsOnADifferentMaterial().forEach(function (tool) {
+    if (!state.acknowledged[tool.slot]) {
+      toolheadsMissing.push(t("page.your-word-on-slot", { slot: tool.slot }));
+    }
+  });
   var missing = [];
   if (!chosen) { missing.push(t("page.a-file")); }
   if (!when) { missing.push(t("page.a-time")); }
   if (!acknowledged) { missing.push(t("page.your-promise-about-the-bed")); }
-  slotsWithoutAToolhead().forEach(function (tool) {
-    missing.push(t("page.a-toolhead-for-slot", { slot: tool.slot }));
-  });
-  slotsOnADifferentMaterial().forEach(function (tool) {
-    if (!state.acknowledged[tool.slot]) {
-      missing.push(t("page.your-word-on-slot", { slot: tool.slot }));
-    }
-  });
+  missing = missing.concat(toolheadsMissing);
   document.getElementById("save").disabled = unplannable || missing.length > 0;
   sayWhyTheButtonIsOff(missing, unplannable);
+  renderTheChecklist([
+    [t("page.a-file"), Boolean(chosen)],
+    aMapApplies(state.summary) ? [t("page.the-toolheads"), !toolheadsMissing.length && !unplannable]
+                               : null,
+    [t("page.a-time"), Boolean(when)],
+    [t("page.your-promise-about-the-bed"), acknowledged]
+  ]);
+  markTheStepsDone(Boolean(chosen), !toolheadsMissing.length && !unplannable, Boolean(when),
+                   acknowledged);
+  refreshThePreviews();
+}
+
+// What the button still waits for, as ticks beside it. The sentence under it says the same for a
+// screen reader, which is why this list is hidden from one.
+function renderTheChecklist(items) {
+  replaceChildren(document.getElementById("save-checklist"),
+    items.filter(Boolean).map(function (item) {
+      return element("li", item[1] ? "have" : null, item[0]);
+    }));
+}
+
+function markTheStepsDone(fileChosen, toolheadsSettled, timeChosen, bedPromised) {
+  document.getElementById("step-file").classList.toggle("done", fileChosen);
+  document.getElementById("step-tools").classList.toggle("done", toolheadsSettled);
+  document.getElementById("step-when").classList.toggle("done", timeChosen);
+  document.getElementById("step-bed").classList.toggle("done", bedPromised);
 }
 
 // A button that is disabled and silent about it is a puzzle. This one had four separate
-// reasons to be off and named none of them, so the answer was to go and read the source.
+// reasons to be off and named none of them, so the answer was to go and read the source. The
+// ticks say it to the eye; this says it in a sentence, and in full where the ticks cannot.
 function sayWhyTheButtonIsOff(missing, unplannable) {
   var target = document.getElementById("save-blocked");
   if (unplannable) {
-    // Already spelled out in full above the button, so this points rather than repeats.
+    // Already spelled out in full above, so this points rather than repeats, and it is shown,
+    // because no tick says it.
     target.textContent = t("page.cannot-be-scheduled-see-above");
+    target.classList.remove("sr-only");
     return;
   }
+  target.classList.add("sr-only");
   target.textContent = missing.length ? t("page.still-needed", { things: inPlainList(missing) })
                                       : "";
+}
+
+// ---- what the form already knows about the job it is making ----------------------------------
+//
+// The same arithmetic the service does for a saved job (service.py, projected_finish and
+// overlapping_job_ids), done here on the numbers the page already holds, so the answer is on
+// screen before the save rather than after it. The service stays the one that decides: this only
+// tells somebody sooner.
+
+// SetupTimes.for_choice, in the page: the measurement for the levelling choice on the form, or
+// the general one when there is none for it.
+function setupForTheForm() {
+  var setups = state.setup;
+  if (!setups) { return null; }
+  var levelling = preferenceValue("level-bed");
+  if (levelling === true && setups.levelled) { return setups.levelled; }
+  if (levelling === false && setups.unlevelled) { return setups.unlevelled; }
+  return setups.overall;
+}
+
+function formStartsAt() {
+  var typed = document.getElementById("start-at").value;
+  if (!typed) { return null; }
+  var epoch = new Date(typed).getTime() / 1000;
+  return isNaN(epoch) ? null : epoch;
+}
+
+// The projection for the job on the form, shaped like a saved job's so describeFinish reads both.
+function formProjection() {
+  var startAt = formStartsAt();
+  var estimate = state.summary && state.summary.estimated_seconds;
+  if (startAt === null || !estimate) { return null; }
+  var setup = setupForTheForm();
+  var finishAfter = function (setupSeconds) { return startAt + (setupSeconds || 0) + estimate; };
+  return {
+    start_at: startAt,
+    setup: setup,
+    projected_finish: finishAfter(setup && setup.typical),
+    projected_finish_from: finishAfter(setup && setup.shortest),
+    projected_finish_to: finishAfter(setup && setup.longest)
+  };
+}
+
+function refreshThePreviews() {
+  var projection = formProjection();
+  var finish = document.getElementById("finish-preview");
+  finish.hidden = !projection;
+  finish.textContent = projection ? describeFinish(projection, projection.setup) : "";
+  replaceChildren(document.getElementById("overlap-preview"),
+    projection ? overlapsOf(projection).map(function (sentence) {
+      return element("p", "warn", sentence);
+    }) : []);
+}
+
+// Both ways round. The job on the form may start before an earlier one is done, or still be
+// printing when a later one is due; either way one of them would be cancelled as busy. Like the
+// service, it takes the slowest setup for the earlier job, and leaves held jobs out, because
+// nobody knows when those will run.
+function overlapsOf(projection) {
+  var others = state.jobs.filter(function (job) {
+    return job.state === "scheduled" && !job.hold_reason && job.job_id !== state.editing;
+  });
+  var sentences = [];
+  others.forEach(function (job) {
+    var earlierEnds = job.projected_finish_to || job.projected_finish;
+    if (job.start_at <= projection.start_at && earlierEnds && projection.start_at < earlierEnds) {
+      sentences.push(t("page.would-start-during", { filename: job.filename }));
+    }
+    if (job.start_at > projection.start_at && job.start_at < projection.projected_finish_to) {
+      sentences.push(t("page.would-run-into", {
+        filename: job.filename, when: whenLocal(job.start_at)
+      }));
+    }
+  });
+  return sentences;
+}
+
+// ---- quick picks -------------------------------------------------------------------------------
+//
+// The times people schedule for, one click away. Each one only fills in the field, so the time
+// is on screen to check before anything is saved. Tonight's is offered only while it is still
+// ahead.
+var QUICK_PICKS = [
+  { days: 1, hour: 6, key: "page.quick-tomorrow-at" },
+  { days: 1, hour: 8, key: "page.quick-tomorrow-at" },
+  { days: 0, hour: 22, key: "page.quick-tonight-at" }
+];
+
+function quickPickMoment(pick) {
+  var now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + pick.days, pick.hour, 0);
+}
+
+function renderQuickPicks() {
+  var now = new Date();
+  var offered = QUICK_PICKS.filter(function (pick) { return quickPickMoment(pick) > now; });
+  replaceChildren(document.getElementById("quick-picks"), offered.map(function (pick) {
+    var moment = quickPickMoment(pick);
+    var label = pick.key === "page.quick-tonight-at"
+      ? t("page.quick-tonight-at", { time: clockTime(moment.getTime() / 1000) })
+      : t("page.quick-tomorrow-at", { time: clockTime(moment.getTime() / 1000) });
+    var button = element("button", null, label);
+    button.type = "button";
+    button.addEventListener("click", function () {
+      document.getElementById("start-at").value = localInputValue(moment.getTime() / 1000);
+      refreshSaveButton();
+    });
+    return button;
+  }));
 }
 
 // Both the separator and the word before the last item come from the catalogue: "a and b" is
@@ -1164,6 +1694,7 @@ function startEditing(job) {
   document.getElementById("save").textContent = t("page.save-changes");
   document.getElementById("stop-editing").hidden = false;
   fillForm(job, true);
+  renderJobs();
 }
 
 function copyInto(job) {
@@ -1177,6 +1708,7 @@ function stopEditing() {
   document.getElementById("save").textContent = t("page.schedule-it");
   document.getElementById("stop-editing").hidden = true;
   showProblem(document.getElementById("form-problem"), null);
+  renderJobs();
 }
 
 function fillForm(job, keepTime) {
@@ -1330,7 +1862,7 @@ function renderClearButton(howMany) {
   var button = state.armedToClear
     ? actionButton(t("page.really-remove", { count: howMany }), clearTheSettledList)
     : actionButton(t("page.clear-the-list"), armTheClear);
-  if (state.armedToClear) { button.className = "danger"; }
+  if (state.armedToClear) { button.className = "small armed"; }
   replaceChildren(target, [button]);
 }
 
@@ -1347,7 +1879,10 @@ function cancelJob(job) {
 function loadJobs() {
   return api("./jobs").then(function (payload) {
     state.jobs = payload.jobs || [];
+    // The printer's measured setup times, which the form's tiles and finish preview read.
+    state.setup = payload.setup || null;
     renderJobs();
+    renderFileStats(state.summary);
   }).catch(function (problem) {
     replaceChildren(document.getElementById("pending"), [element("p", "stop", problem.message)]);
   });
@@ -1401,7 +1936,8 @@ function whenDay(epochSeconds) {
   var moment = new Date(epochSeconds * 1000);
   var today = new Date();
   var sameDay = moment.toDateString() === today.toDateString();
-  return sameDay ? moment.toLocaleTimeString() : moment.toLocaleDateString();
+  return sameDay ? moment.toLocaleTimeString(dateLocale())
+                 : moment.toLocaleDateString(dateLocale());
 }
 
 function describeFile(file) {
@@ -1579,6 +2115,7 @@ function redrawEverything() {
     document.getElementById("save").textContent = t("page.save-changes");
   }
   renderStartHelp();
+  renderQuickPicks();
   renderLanguagePicker();
   renderPrinter();
   renderFiles();
@@ -1589,14 +2126,23 @@ function redrawEverything() {
 
 applyStaticText();
 renderStartHelp();
+renderQuickPicks();
 renderLanguagePicker();
+numberTheSteps();
+refreshSaveButton();
+// Open beside the form on a wide screen, where there is room for it; folded on a phone, where
+// the schedule matters more than its history. Only at load: after that it is the reader's.
+if (window.matchMedia("(min-width: 860px)").matches) {
+  document.getElementById("settled-fold").open = true;
+}
 
 loadPrinter();
 loadFiles();
 loadJobs();
 // Only the lists and the printer line are redrawn, never the form, so a refresh cannot swallow
 // what someone is halfway through typing.
-setInterval(function () { loadPrinter(); loadJobs(); }, REFRESH_MILLISECONDS);
+setInterval(function () { loadPrinter(); loadJobs(); renderQuickPicks(); },
+            REFRESH_MILLISECONDS);
 // Slower than the other two, because a directory read costs the printer more than a status
 // query, and skipped entirely while the tab is hidden: a page left open all day should not ask
 // a printer to walk its gcode directory four times a minute for nobody to look at.
