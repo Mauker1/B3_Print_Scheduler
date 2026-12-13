@@ -259,9 +259,15 @@ git tag plugin-print-scheduler-v<version>
 git push origin plugin-print-scheduler-v<version>
 ```
 
-A push to a branch publishes nothing. CI runs the `b3-builder` Action, which packs and signs the `.b3`,
-cuts a release, and opens a pull request adding the plugin's atom to `Bespok3d/main-index` from
-this account's fork; the index maintainers accept it. That needs two repo secrets:
+A push to a branch publishes nothing. CI runs the tests against the tagged commit, then
+`scripts/build_release.sh` with the `b3-builder` CLI pinned in `release.yml`, which packs and signs
+the `.b3`; it cuts a release with the package, its README and CHANGELOG, and opens a pull request
+adding the plugin's atom to `Bespok3d/main-index` from this account's fork; the index maintainers
+accept it. The same script shows on your own machine what a tag would publish
+(`bash scripts/build_release.sh plugin-print-scheduler-v<version>`, unsigned without
+`B3D_SIGNING_KEY`). Keep the builder pin at the version `Bespok3d/main-index` checks submissions
+with: the index refuses an atom that leaves out a field its builder derives from the signed
+package. That needs two repo secrets:
 `REGISTRY_SIGNING_KEY` (the publisher key, whose public half is in `Mauker1/bespok3d-publisher`)
 and `CONTRIBUTOR_TOKEN` (a classic token of this account with the `public_repo` scope only, 90 days).
 Before pushing a release tag, press Sync fork on `Mauker1/main-index` if it is behind: the token has

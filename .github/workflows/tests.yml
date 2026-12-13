@@ -13,6 +13,8 @@ on:
   push:
     branches:
       - '**'
+  # release.yml runs these same tests against the tagged commit before it builds anything.
+  workflow_call:
 
 permissions:
   contents: read
