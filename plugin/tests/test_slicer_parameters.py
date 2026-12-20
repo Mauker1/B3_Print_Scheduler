@@ -14,7 +14,11 @@ own metadata parser's reading of a real sliced file (`Cube_PLA_4m39s.gcode`, Sna
 
 from __future__ import annotations
 
+import io
+import json
+from email.message import Message
 from typing import Any
+from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 
 import pytest
@@ -99,24 +103,51 @@ def test_a_field_the_slicer_did_not_write_is_left_out() -> None:
 # ---- the start, through Moonraker ----------------------------------------------------------
 
 
+# Moonraker's answer to the start of a file sliced for a 0.6 nozzle on a U1 with 0.4 fitted, as it
+# reached the page on 2026-12-20, its traceback shortened.
+NOZZLE_MISMATCH = "[print_task_config] nozzle diameter mismatch:f2_0.6 != e2_0.4"
+MOONRAKER_REFUSAL = json.dumps({"error": {
+    "code": 400,
+    "message": NOZZLE_MISMATCH,
+    "traceback": 'Traceback (most recent call last):\n  File "application.py", line 700\n',
+}})
+
+
 class RecordingU1(MoonrakerPrinter):
     """A U1's Moonraker, answering from a script and keeping each script it was asked to run."""
 
-    def __init__(self, metadata: dict[str, Any] | Exception) -> None:
+    def __init__(
+        self,
+        metadata: dict[str, Any] | Exception,
+        help_fails: bool = False,
+        refuses_with: str = "",
+    ) -> None:
         super().__init__("http://printer.invalid")
         self.metadata = metadata
+        self.help_fails = help_fails
+        self.refuses_with = refuses_with
         self.scripts_run: list[str] = []
+        self.plain_starts: list[str] = []
 
     def _request(
         self, path: str, method: str, timeout_seconds: float, body: Any = None
     ) -> Any:
         if path == "/printer/gcode/help":
+            if self.help_fails:
+                raise OSError("timed out")
             return {"result": {"SDCARD_PRINT_FILE_WITH_PARAMETERS": "Loads a SD file"}}
+        if path.startswith("/printer/print/start"):
+            self.plain_starts.append(path)
+            return {"result": "ok"}
         if path == f"/server/files/metadata?filename={quote(CUBE)}":
             if isinstance(self.metadata, Exception):
                 raise self.metadata
             return {"result": self.metadata}
         if path.startswith("/printer/gcode/script?script="):
+            if self.refuses_with:
+                raise HTTPError(
+                    path, 400, "Bad Request", Message(), io.BytesIO(self.refuses_with.encode())
+                )
             self.scripts_run.append(unquote(path.removeprefix("/printer/gcode/script?script=")))
             return {"result": "ok"}
         raise OSError(f"HTTP 404 for {path}")
@@ -134,3 +165,27 @@ def test_a_start_whose_metadata_cannot_be_read_is_refused_not_sent() -> None:
     with pytest.raises(StartRefusedError, match="metadata"):
         printer.start_print(CUBE, None, None, ())
     assert printer.scripts_run == []
+
+
+def test_a_start_that_cannot_ask_which_command_the_printer_takes_is_refused() -> None:
+    # Unknown is not "a printer without the command": on a U1 the plain start would run with
+    # the last print's toolhead map and no toolhead preparation.
+    printer = RecordingU1(CUBE_METADATA, help_fails=True)
+    with pytest.raises(StartRefusedError, match="which start command"):
+        printer.start_print(CUBE, None, None, ())
+    assert printer.plain_starts == []
+    assert printer.scripts_run == []
+
+
+def test_a_question_that_failed_is_asked_again_rather_than_kept() -> None:
+    printer = RecordingU1(CUBE_METADATA, help_fails=True)
+    assert not printer.supports_print_preferences()
+    printer.help_fails = False
+    assert printer.supports_print_preferences()
+
+
+def test_a_refused_start_carries_the_printers_words_without_moonrakers_traceback() -> None:
+    printer = RecordingU1(CUBE_METADATA, refuses_with=MOONRAKER_REFUSAL)
+    with pytest.raises(StartRefusedError) as refused:
+        printer.start_print(CUBE, None, None, ())
+    assert str(refused.value) == NOZZLE_MISMATCH

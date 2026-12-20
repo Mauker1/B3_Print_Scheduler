@@ -200,6 +200,25 @@ def snapshot_from_status(status: dict[str, Any]) -> PrinterSnapshot:
 # sent by `ScheduleService.dismiss_finished_print`, straight after asking the printer its state.
 DISMISS_COMMAND = "SDCARD_RESET_FILE"
 
+def refusal_message(answer: str) -> str:
+    """The printer's own words out of Moonraker's error answer, without its traceback.
+
+    Moonraker answers a refused request with `{"error": {"code", "message", "traceback"}}`.
+    The message is what Klipper said, verbatim; the traceback is Moonraker's own call stack,
+    which helps nobody reading why a job did not run. An answer of any other shape is kept
+    whole rather than guessed at.
+    """
+    try:
+        message = json.loads(answer)["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        return answer
+    return message if isinstance(message, str) and message else answer
+
+
+def printer_refusal(refused: HTTPError) -> str:
+    return refusal_message(refused.read().decode("utf-8", "replace"))
+
+
 class MoonrakerPrinter:
     """Talks to Moonraker over the loopback interface."""
 
@@ -367,14 +386,36 @@ class MoonrakerPrinter:
             return None
 
     def supports_print_preferences(self) -> bool:
-        """Whether this printer offers the parameterised start command. Asked once, then kept."""
+        """Whether this printer offers the parameterised start command. Asked once, then kept.
+
+        A printer that cannot be asked offers no preference controls on the page for now.
+        Starting is stricter, see `_parameterised_start_or_refusal`.
+        """
+        try:
+            return self._has_parameterised_start()
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def _has_parameterised_start(self) -> bool:
+        """Ask the printer, and keep only an answer: a failed question is asked again."""
         if self._parameterised_start is None:
-            try:
-                commands = self._get_result("/printer/gcode/help")
-                self._parameterised_start = PARAMETERISED_START_COMMAND in commands
-            except (OSError, ValueError, KeyError, TypeError):
-                return False
+            commands = self._get_result("/printer/gcode/help")
+            self._parameterised_start = PARAMETERISED_START_COMMAND in commands
         return self._parameterised_start
+
+    def _parameterised_start_or_refusal(self) -> bool:
+        """Which start this printer takes, or a refusal when it cannot say.
+
+        Not knowing is not the same as a printer without the command. On a U1 the plain start
+        would run with the last print's toolhead map and none of the toolhead preparation, so
+        a start that cannot tell which printer it is talking to is not sent.
+        """
+        try:
+            return self._has_parameterised_start()
+        except (OSError, ValueError, KeyError, TypeError) as unanswered:
+            raise StartRefusedError(
+                f"could not ask the printer which start command it takes: {unanswered}"
+            ) from unanswered
 
     def start_print(
         self,
@@ -384,7 +425,7 @@ class MoonrakerPrinter:
         assignments: tuple[tuple[int, int], ...] = (),
     ) -> None:
         """Start the print, or raise StartRefusedError carrying the printer's own message."""
-        if self.supports_print_preferences():
+        if self._parameterised_start_or_refusal():
             script = build_start_script(
                 filename,
                 level_bed,
@@ -416,7 +457,7 @@ class MoonrakerPrinter:
         try:
             self._request(path, "POST", START_TIMEOUT_SECONDS)
         except HTTPError as refused:
-            raise DismissRefusedError(refused.read().decode("utf-8", "replace")) from refused
+            raise DismissRefusedError(printer_refusal(refused)) from refused
         except (OSError, ValueError) as unreachable:
             raise DismissRefusedError(str(unreachable)) from unreachable
 
@@ -424,6 +465,6 @@ class MoonrakerPrinter:
         try:
             self._request(path, "POST", START_TIMEOUT_SECONDS)
         except HTTPError as refused:
-            raise StartRefusedError(refused.read().decode("utf-8", "replace")) from refused
+            raise StartRefusedError(printer_refusal(refused)) from refused
         except (OSError, ValueError) as unreachable:
             raise StartRefusedError(str(unreachable)) from unreachable

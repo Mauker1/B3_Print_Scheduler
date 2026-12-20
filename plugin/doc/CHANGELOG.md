@@ -22,6 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **A start whose file cannot be read is cancelled, not sent.** The file's details are read again
   at the moment of the start; if the printer cannot give them then, the job is cancelled and says
   why, because starting without them is the defect above.
+- **A start that cannot tell which printer it is talking to is cancelled, not sent the plain way.**
+  If the printer cannot be asked whether it takes the U1's own start command at the moment of
+  the start, the job is cancelled with the reason. Before, it fell back to the plain start, which
+  on a U1 would have run with the last print's toolhead map and none of the preparation above.
+- **A refusal reads as the printer's own words.** When the printer refuses a start or a dismiss,
+  the job's row now shows its message, such as a nozzle diameter mismatch, and no longer
+  Moonraker's whole error answer with its traceback, which filled the page.
 - **The store's description says what the scheduler does**: levelling and timelapse per job,
   toolheads matched or chosen, the finish time before you save, and the page's two languages.
 

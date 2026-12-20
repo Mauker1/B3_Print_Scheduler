@@ -233,7 +233,8 @@ does not start however healthy the printer looks.
 | Its toolheads no longer hold what they held when its map was seen | **Held for you**, saying what changed and offering a map that works now; see [When the toolheads change before it starts](#when-the-toolheads-change-before-it-starts) |
 | Another scheduled job started in the same tick | **Cancelled** as busy. At most one job starts per tick |
 | The file's metadata cannot be read at the moment of the start, on a Snapmaker U1 | **Cancelled**: without it the printer would prepare no toolhead; see [What the start tells a Snapmaker U1](#what-the-start-tells-a-snapmaker-u1) |
-| The printer refused the start | **Cancelled**, carrying the printer's own refusal verbatim |
+| The printer cannot be asked which start command it takes, at the moment of the start | **Cancelled**: guessing the plain start would, on a U1, run with the last print's toolhead map |
+| The printer refused the start | **Cancelled**, carrying the printer's own refusal verbatim (Moonraker's traceback is left out) |
 | The printer accepted the start and then did not run it | **Cancelled**: the start did not take |
 | None of the above | **Started**, once the printer is seen to act on it |
 | You cancelled it | **Cancelled**, recorded as your decision rather than as a refusal |

@@ -15,6 +15,7 @@ from print_scheduler import (
     print_records_from_history,
     snapshot_from_status,
 )
+from print_scheduler.moonraker import refusal_message
 
 BENCHY = "3DBenchy_ASA_HF_48m40s.gcode"
 
@@ -128,3 +129,17 @@ def test_a_history_entry_missing_its_durations_reads_as_zero_rather_than_crashin
     records = print_records_from_history([{"job_id": "1", "filename": BENCHY}])
     assert records[0].total_duration == 0.0
     assert records[0].print_duration == 0.0
+
+
+def test_a_refusal_keeps_the_printers_message_and_drops_the_traceback() -> None:
+    answer = (
+        '{"error": {"code": 400, "message": "SD busy", '
+        '"traceback": "Traceback (most recent call last):"}}'
+    )
+    assert refusal_message(answer) == "SD busy"
+
+
+def test_a_refusal_of_another_shape_is_kept_whole() -> None:
+    assert refusal_message("502 Bad Gateway") == "502 Bad Gateway"
+    assert refusal_message('{"result": "ok"}') == '{"result": "ok"}'
+    assert refusal_message('{"error": {"message": ""}}') == '{"error": {"message": ""}}'
