@@ -4,13 +4,13 @@
 
 Two ways to start a print, chosen by what the printer offers rather than by what it is.
 
-`SDCARD_PRINT_FILE_WITH_PARAMETERS` is what the Snapmaker interface itself calls, and it is the only
-way to set the per-print preferences: whether the bed is meshed and whether a timelapse is recorded
-are held in the printer's print task config, not in the gcode file, so a print started any other way
-inherits whatever the last one used. Every parameter of that command is optional and an omitted one
-keeps its previous value, which is why only the three we understand exactly are sent. The interface
-also sends the whole slicer parameter set, but its encoding is not the metadata's encoding and a
-wrong flow ratio changes how the print extrudes, so those are left alone.
+`SDCARD_PRINT_FILE_WITH_PARAMETERS` is the Snapmaker U1's own start, the one its screen ends in,
+and it is the only way to set the per-print preferences: whether the bed is meshed and whether a
+timelapse is recorded are held in the printer's print task config, not in the gcode file, so a
+print started any other way inherits whatever the last one used. Every preference parameter is
+optional and an omitted one keeps its previous value. The slicer's own parameters go with it, read
+from the file's metadata exactly as Snapmaker's Moonraker writes them for the screen
+(`slicer_parameters.py` says why the printer cannot prepare its toolheads without them).
 
 Where the command does not exist, Moonraker's own `/printer/print/start` is used and the preference
 toggles have nothing to act on.
@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -35,6 +35,7 @@ from print_scheduler.printer import (
     SpoolLeft,
     StartRefusedError,
 )
+from print_scheduler.slicer_parameters import slicer_parameters
 
 PARAMETERISED_START_COMMAND = "SDCARD_PRINT_FILE_WITH_PARAMETERS"
 
@@ -63,6 +64,7 @@ def build_start_script(
     level_bed: bool | None,
     record_timelapse: bool | None,
     assignments: tuple[tuple[int, int], ...] = (),
+    slicer_metadata: Mapping[str, Any] | None = None,
 ) -> str:
     """Build the start command.
 
@@ -75,7 +77,9 @@ def build_start_script(
 
     A preference left as None is omitted, which leaves the printer's current value alone rather
     than silently choosing one on the person's behalf. No assignments means a printer with no
-    toolhead map to program, so nothing about it is sent.
+    toolhead map to program, so nothing about it is sent. The slicer's parameters come last, as
+    Moonraker orders them, so the toolhead map is in place when the printer reads which toolheads
+    the file uses.
     """
     parameters = [f'FILENAME="{filename}"']
     if assignments:
@@ -85,6 +89,7 @@ def build_start_script(
         parameters.append(f"BED_LEVEL={int(level_bed)}")
     if record_timelapse is not None:
         parameters.append(f"TIME_LAPSE_CAMERA={int(record_timelapse)}")
+    parameters.extend(slicer_parameters(slicer_metadata or {}))
     return f"{PARAMETERISED_START_COMMAND} " + " ".join(parameters)
 
 
@@ -380,10 +385,25 @@ class MoonrakerPrinter:
     ) -> None:
         """Start the print, or raise StartRefusedError carrying the printer's own message."""
         if self.supports_print_preferences():
-            script = build_start_script(filename, level_bed, record_timelapse, assignments)
+            script = build_start_script(
+                filename,
+                level_bed,
+                record_timelapse,
+                assignments,
+                self._metadata_for_the_start(filename),
+            )
             self._post(f"/printer/gcode/script?script={quote(script)}")
             return
         self._post(f"/printer/print/start?filename={quote(filename)}")
+
+    def _metadata_for_the_start(self, filename: str) -> dict[str, Any]:
+        """The file's metadata, or a refusal: without it the printer prepares no toolhead."""
+        try:
+            return self.file_metadata(filename)
+        except (OSError, ValueError, KeyError, TypeError) as unreadable:
+            raise StartRefusedError(
+                f"could not read the file's metadata, which the start needs: {unreadable}"
+            ) from unreadable
 
     def dismiss_finished_print(self) -> None:
         """Send the command Mainsail's own Clear button sends, and nothing else.

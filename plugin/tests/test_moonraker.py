@@ -43,9 +43,9 @@ def test_one_preference_can_be_set_without_the_other() -> None:
     assert "BED_LEVEL" not in build_start_script(BENCHY, None, True)
 
 
-def test_no_slicer_parameter_is_sent() -> None:
-    # Sending them means reconstructing an encoding we do not understand, and a wrong flow ratio
-    # changes how the print extrudes. Omitting them leaves the printer's current values alone.
+def test_no_slicer_parameter_is_sent_without_the_files_metadata() -> None:
+    # They are the metadata's, written as Moonraker writes them (test_slicer_parameters.py), and
+    # never made up: with no metadata there is nothing to send.
     script = build_start_script(BENCHY, True, True)
     for parameter in ("FILAMENT_FLOW_RATIO", "NOZZLE_TEMP", "LINE_WIDTH", "SLICER"):
         assert parameter not in script

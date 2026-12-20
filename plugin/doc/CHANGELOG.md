@@ -5,6 +5,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.7.2
+
+- **A scheduled print on a Snapmaker U1 loads its filament first, as a print started from the
+  screen does.** A job on a toolhead whose filament was waiting at the side feeder, not yet in
+  the toolhead, started without loading it, and then stopped with a runout error or printed in
+  the air. The U1 prepares only the toolheads it knows a print uses, and it learns that from the
+  slicer's parameters, which the screen and SNorca send with the start and the scheduler did not.
+  It now sends the same ones, copied from the file exactly as Snapmaker's own Moonraker writes
+  them, so the autoload, the toolhead check, the preheat, the pre-extrude, the flow calibration
+  and the unload at the end all happen as they do for a print started at the printer.
+- **The printer checks a scheduled file against its nozzles again.** With the same parameters, a
+  file sliced for another nozzle diameter or type, or a material not allowed on the nozzle
+  fitted, is refused at the start and the job is cancelled with the printer's own message,
+  rather than started.
+- **A start whose file cannot be read is cancelled, not sent.** The file's details are read again
+  at the moment of the start; if the printer cannot give them then, the job is cancelled and says
+  why, because starting without them is the defect above.
+- **The store's description says what the scheduler does**: levelling and timelapse per job,
+  toolheads matched or chosen, the finish time before you save, and the page's two languages.
+
 ## 0.7.1
 
 - **A finish that lands within one minute is said as one time.** 0.7.0 started saying finish times
