@@ -15,6 +15,7 @@ from print_scheduler import (
     print_records_from_history,
     snapshot_from_status,
 )
+from print_scheduler.moonraker import refusal_message
 
 BENCHY = "3DBenchy_ASA_HF_48m40s.gcode"
 
@@ -43,9 +44,9 @@ def test_one_preference_can_be_set_without_the_other() -> None:
     assert "BED_LEVEL" not in build_start_script(BENCHY, None, True)
 
 
-def test_no_slicer_parameter_is_sent() -> None:
-    # Sending them means reconstructing an encoding we do not understand, and a wrong flow ratio
-    # changes how the print extrudes. Omitting them leaves the printer's current values alone.
+def test_no_slicer_parameter_is_sent_without_the_files_metadata() -> None:
+    # They are the metadata's, written as Moonraker writes them (test_slicer_parameters.py), and
+    # never made up: with no metadata there is nothing to send.
     script = build_start_script(BENCHY, True, True)
     for parameter in ("FILAMENT_FLOW_RATIO", "NOZZLE_TEMP", "LINE_WIDTH", "SLICER"):
         assert parameter not in script
@@ -128,3 +129,17 @@ def test_a_history_entry_missing_its_durations_reads_as_zero_rather_than_crashin
     records = print_records_from_history([{"job_id": "1", "filename": BENCHY}])
     assert records[0].total_duration == 0.0
     assert records[0].print_duration == 0.0
+
+
+def test_a_refusal_keeps_the_printers_message_and_drops_the_traceback() -> None:
+    answer = (
+        '{"error": {"code": 400, "message": "SD busy", '
+        '"traceback": "Traceback (most recent call last):"}}'
+    )
+    assert refusal_message(answer) == "SD busy"
+
+
+def test_a_refusal_of_another_shape_is_kept_whole() -> None:
+    assert refusal_message("502 Bad Gateway") == "502 Bad Gateway"
+    assert refusal_message('{"result": "ok"}') == '{"result": "ok"}'
+    assert refusal_message('{"error": {"message": ""}}') == '{"error": {"message": ""}}'

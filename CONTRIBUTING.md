@@ -250,6 +250,12 @@ Work reaches `main` in two steps:
    Merge it with a merge commit, not a squash or a rebase, so the commits on `dev`, and any tag
    already on one of them, stay reachable from `main`.
 
+Before the tag, the release's pull request carries its docs, as its checklist says
+(`.github/pull_request_template.md`): the store's description in `plugin/manifest.json`, the
+repo's README and `plugin/doc/README.md`. `plugin/tests/test_release_docs.py` fails the gate when
+one of them leaves out a per-print preference, a page language, the toolheads or the finish time,
+or when the version has no changelog entry.
+
 Then tag the merge on `main` with this plugin's name and that exact number, and push the tag:
 
 ```sh

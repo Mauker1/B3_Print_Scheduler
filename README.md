@@ -24,6 +24,10 @@ what became of it. It measures how long your own printer spends getting ready ra
 guessing, separately for prints that level the bed and prints that do not, so the finish time it
 projects is your printer's rather than a number somebody wrote down. Multi tool files are matched
 to the toolheads by colour and material, and refused up front when the machine cannot run them.
+Each job carries its own choice of bed levelling and timelapse where the printer offers them, and
+the page is in English and Brazilian Portuguese. On a Snapmaker U1 a scheduled start sends what
+the printer's own screen sends, so each toolhead the print uses loads its filament from the side
+feeder first, as it does for a print started at the printer.
 
 Tested against a Snapmaker U1 running Klipper and Moonraker, and against an Ender 2 Pro Max
 running mainline Klipper, Moonraker and Mainsail. Nothing in it is specific to either.

@@ -232,7 +232,9 @@ does not start however healthy the printer looks.
 | The job was scheduled before maps were recorded, on a printer with a map to make | **Held for you**, offering the map it would start on; see [Jobs scheduled before 0.5.0](#jobs-scheduled-before-050) |
 | Its toolheads no longer hold what they held when its map was seen | **Held for you**, saying what changed and offering a map that works now; see [When the toolheads change before it starts](#when-the-toolheads-change-before-it-starts) |
 | Another scheduled job started in the same tick | **Cancelled** as busy. At most one job starts per tick |
-| The printer refused the start | **Cancelled**, carrying the printer's own refusal verbatim |
+| The file's metadata cannot be read at the moment of the start, on a Snapmaker U1 | **Cancelled**: without it the printer would prepare no toolhead; see [What the start tells a Snapmaker U1](#what-the-start-tells-a-snapmaker-u1) |
+| The printer cannot be asked which start command it takes, at the moment of the start | **Cancelled**: guessing the plain start would, on a U1, run with the last print's toolhead map |
+| The printer refused the start | **Cancelled**, carrying the printer's own refusal verbatim (Moonraker's traceback is left out) |
 | The printer accepted the start and then did not run it | **Cancelled**: the start did not take |
 | None of the above | **Started**, once the printer is seen to act on it |
 | You cancelled it | **Cancelled**, recorded as your decision rather than as a refusal |
@@ -257,6 +259,31 @@ from last Tuesday.
 **Waiting is only for things that fix themselves.** An unreachable Moonraker and a Klipper still
 booting get the retry budget. A Klipper that has shut down does not, because the tolerance would
 expire and the recorded reason would be "missed" when the truth was an MCU error.
+
+## What the start tells a Snapmaker U1
+
+A U1 starts a scheduled job with its own start command, the one its screen ends in, and with the
+same parameters the screen sends: the toolhead map, the job's levelling and timelapse choices,
+and the slicer's parameters read from the file (the filament each slot uses, the nozzle it was
+sliced for, the materials, the flow ratios, the slicer's name and version). The slicer's
+parameters are copied from the file's metadata exactly as Snapmaker's own Moonraker writes them
+for the screen and for SNorca, never made up or adjusted.
+
+They matter because the U1 works out which toolheads a print uses from the filament each slot
+uses, and prepares only those: it loads filament waiting at the side feeder into the toolhead,
+checks the toolhead, preheats it, pre-extrudes, runs the flow calibration, and unloads at the end
+if you asked for that. Until 0.7.2 the scheduler did not send them, so a toolhead whose filament
+waited at the feeder was not loaded, and the print either stopped with a runout error or
+printed in the air.
+
+The U1 also uses them to check the file against the machine: a file sliced for another nozzle
+diameter or nozzle type, or a material the printer does not allow on the nozzle fitted, is
+refused at the start, and the job is cancelled with the printer's own message, as the screen
+would refuse it.
+
+The metadata is read again at the moment of the start. If it cannot be read then, the job is
+cancelled rather than started without it. A printer without the U1's start command, such as a
+mainline Klipper machine, is started with Moonraker's plain start and is sent none of this.
 
 ## Started means the printer was seen to act on it
 
@@ -524,6 +551,11 @@ every printer specific thing it does is asked for rather than assumed: whether t
 the parameterised start command, what each toolhead has loaded, and which filenames its gcode
 parser can take. A printer that answers no to all three gets Moonraker's own print start, no
 toolhead map, no preference toggles, and no filename refusals it does not need.
+
+The slicer's parameters a U1 start carries since 0.7.2 were checked against Snapmaker's own code
+for firmware 2.2.0: for the same sliced file, the scheduler's start command and the one
+Snapmaker's Moonraker builds for the screen carry the same parameters, written the same way. See
+[What the start tells a Snapmaker U1](#what-the-start-tells-a-snapmaker-u1).
 
 That path has now run on a second machine, an Ender 2 Pro Max on mainline Klipper and Moonraker,
 end to end: a job was scheduled, it started on time through Moonraker's own print start, the

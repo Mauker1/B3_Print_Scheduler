@@ -1,8 +1,8 @@
 {
   "name": "print-scheduler",
   "title": "Print Scheduler",
-  "version": "0.7.1",
-  "description": "Pick a sliced file that is already on the printer, pick when it should start, and the printer starts it for you at that time.\n\nThe scheduler refuses far more often than it starts. It will not start a job on a printer that is not idle, it will not start a job whose time has already passed, and it records a reason for every job it did not start. It cannot see the bed, so the person scheduling a job is the one promising the bed will be clear.",
+  "version": "0.7.2",
+  "description": "Pick a sliced file that is already on the printer, pick when it should start, and the printer starts it for you at that time.\n\nEach job carries its own choices where the printer offers them: whether the bed is levelled first and whether a timelapse is recorded. A multi colour file is matched to the toolheads by colour and material, or you choose the toolheads yourself, and a file the machine cannot run is refused when you schedule it, not at six in the morning. On a Snapmaker U1 a scheduled print starts the way one started from the screen does: each toolhead it uses loads its filament from the side feeder first, and a file sliced for another nozzle is refused at the start. Before you save, the page says when the print should finish, from how long your own printer takes to get ready, and warns when two jobs would overlap. The page is in English and Brazilian Portuguese.\n\nThe scheduler refuses far more often than it starts. It will not start a job on a printer that is not idle, it will not start a job whose time has already passed, and it records a reason for every job it did not start. It cannot see the bed, so the person scheduling a job is the one promising the bed will be clear.",
   "tagline": "Start a print at a time you choose.",
   "category": "printing",
   "channel": "testing",

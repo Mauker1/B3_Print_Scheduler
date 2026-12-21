@@ -68,6 +68,14 @@ templates and places the files, wires the symlinks, and restarts the named servi
   released. `CHANGELOG-alpha.md` at the repository root is the pre-release history, frozen at the
   first release. It is never added to and never packaged.
 
+- **A release brings its docs** (his rule, 2026-12-15). In the same release pull request as the
+  version bump: the store's description (`plugin/manifest.json`, `description`), the repo's
+  `README.md` and the user docs `plugin/doc/README.md` say what is new.
+  `plugin/tests/test_release_docs.py` holds what a test can (each per-print preference and each
+  page language, read from the code, plus the toolheads and the finish time, named in all three;
+  the changelog entry for the version); the rest is the checklist in
+  `.github/pull_request_template.md`, ticked in the pull request.
+
 ## The non-negotiables
 
 1. **RULE ZERO: no em-dash or en-dash, anywhere** (code, comments, docs, commit messages). Use a comma,
@@ -127,18 +135,19 @@ templates and places the files, wires the symlinks, and restarts the named servi
 
 ## Hard constraints
 
-- **Never run git, with one exception: `git status`.** The maintainer commits. Leave the tree green
-  and hand over exact commands if a git action is needed. `git status` is allowed, and only that,
-  so an assistant can see for itself whether work has been committed instead of spending a round
-  asking. Nothing else: not `add`, not `commit`, not `checkout`, not `stash`, not `diff`, not
-  `log`, not `check-ignore`.
-  On this machine the repo is reached over a mount that refuses unlinks, so `git status` can leave
-  an empty `.git/index.lock` behind, and a stale one blocks the maintainer's next commit with
-  `Unable to create index.lock: File exists`. Clear it in the same breath, every time, and clear
-  it the way everything else is cleared here, by moving it rather than deleting it:
+- **Git: read, never write.** An assistant may run git commands that only read: `status`, `log`,
+  `diff`, `show`, `blame`, `branch` or `tag` to list, `remote -v`, `ls-files`, `check-ignore` and
+  the like, so it can see the history and the working tree for itself instead of spending a round
+  asking. Nothing that writes: not `add`, `commit`, `push`, `pull`, `fetch`, `checkout`, `switch`,
+  `restore`, `reset`, `stash`, `merge`, `rebase`, `rm`, `mv`, `clean`, `tag` or `branch` to create
+  or delete, and nothing that edits the config, the refs or the index. The maintainer commits and
+  pushes; hand over exact commands instead, one per code block.
+  On the maintainer's machine the repo is reached over a mount that refuses unlinks, so a read that
+  refreshes the index (`status`, `diff`) can leave an empty `.git/index.lock` behind, and a stale one
+  blocks the maintainer's next commit with `Unable to create index.lock: File exists`. After any git
+  command, clear it by moving it rather than deleting it:
   `mkdir -p _trash/git-locks && mv -f .git/index.lock .git/modules/*/index.lock _trash/git-locks/`
-  (both paths, and neither existing is fine). The mount refuses `rm` outright, so this is not
-  merely the polite form, it is the one that works.
+  (both paths, and neither existing is fine).
   When a change bumps a plugin's `manifest.json` version, the commit title starts
   with that version: `0.1.2: drop the redundant pre-commands`. The maintainer reads history by
   version, and a title that does not carry one makes him go and look.
