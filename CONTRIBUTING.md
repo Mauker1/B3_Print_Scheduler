@@ -282,6 +282,19 @@ and the release then goes out without its index pull request.
 Do not hand-edit `index.json`, the `.atom.json`, `index.json.sig`, or anything under `dist/`: those
 are generated and signed by CI.
 
+**A run that failed after the release was created** (the store entry step or the index pull
+request, say) cannot simply be re-run: `gh release create` refuses a tag that already has a
+release, which is what keeps a run from ever overwriting what was published. Nor can the published
+release be reused, because a re-run builds and signs the package again, and the store entry it
+writes describes that new package, not the one on the release. So delete the release, keep the tag,
+fix the cause, and re-run the workflow, which publishes the release again from the same tagged
+commit. Delete only a release whose index pull request was never opened or never merged: one the
+store already lists must stay, and is fixed by a new version instead.
+
+```sh
+gh release delete plugin-print-scheduler-v<version> --repo Mauker1/B3_Print_Scheduler
+```
+
 ### Hotfix
 
 A fix that cannot wait for the next release from `dev` starts from `main`:

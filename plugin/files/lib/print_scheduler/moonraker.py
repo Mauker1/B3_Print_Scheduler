@@ -412,6 +412,11 @@ class MoonrakerPrinter:
         """
         try:
             return self._has_parameterised_start()
+        except HTTPError as refused:
+            raise StartRefusedError(
+                f"could not ask the printer which start command it takes: "
+                f"{printer_refusal(refused)}"
+            ) from refused
         except (OSError, ValueError, KeyError, TypeError) as unanswered:
             raise StartRefusedError(
                 f"could not ask the printer which start command it takes: {unanswered}"
@@ -441,6 +446,11 @@ class MoonrakerPrinter:
         """The file's metadata, or a refusal: without it the printer prepares no toolhead."""
         try:
             return self.file_metadata(filename)
+        except HTTPError as refused:
+            raise StartRefusedError(
+                f"could not read the file's metadata, which the start needs: "
+                f"{printer_refusal(refused)}"
+            ) from refused
         except (OSError, ValueError, KeyError, TypeError) as unreadable:
             raise StartRefusedError(
                 f"could not read the file's metadata, which the start needs: {unreadable}"

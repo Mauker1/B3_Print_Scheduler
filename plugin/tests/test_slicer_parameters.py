@@ -189,3 +189,17 @@ def test_a_refused_start_carries_the_printers_words_without_moonrakers_traceback
     with pytest.raises(StartRefusedError) as refused:
         printer.start_print(CUBE, None, None, ())
     assert str(refused.value) == NOZZLE_MISMATCH
+
+
+def moonraker_said(message: str) -> HTTPError:
+    answer = json.dumps({"error": {"code": 400, "message": message, "traceback": "Traceback"}})
+    return HTTPError("/", 400, "Bad Request", Message(), io.BytesIO(answer.encode()))
+
+
+def test_a_metadata_read_moonraker_refuses_keeps_moonrakers_words() -> None:
+    printer = RecordingU1(moonraker_said("File is not available"))
+    with pytest.raises(StartRefusedError) as refused:
+        printer.start_print(CUBE, None, None, ())
+    assert str(refused.value) == (
+        "could not read the file's metadata, which the start needs: File is not available"
+    )
