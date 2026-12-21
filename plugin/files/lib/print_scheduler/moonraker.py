@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable, Mapping
+from http.client import HTTPException
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -216,7 +217,16 @@ def refusal_message(answer: str) -> str:
 
 
 def printer_refusal(refused: HTTPError) -> str:
-    return refusal_message(refused.read().decode("utf-8", "replace"))
+    """What the printer said when it refused, or the HTTP status when it said nothing readable.
+
+    An empty answer, or one cut short before its declared length, still has to become a
+    refusal: an exception escaping from here would leave the start neither made nor cancelled.
+    """
+    try:
+        answer = refused.read().decode("utf-8", "replace")
+    except (OSError, HTTPException):
+        return str(refused)
+    return refusal_message(answer) if answer.strip() else str(refused)
 
 
 class MoonrakerPrinter:

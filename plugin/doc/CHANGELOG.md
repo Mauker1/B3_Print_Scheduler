@@ -29,7 +29,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **A refusal reads as the printer's own words.** When the printer refuses a start or a dismiss,
   the job's row now shows its message, such as a nozzle diameter mismatch, and no longer
   Moonraker's whole error answer with its traceback, which filled the page.
-  The same goes for a refusal of the reads the start makes first, such as the file's details.
+  The same goes for a refusal of the reads the start makes first, such as the file's details. A
+  refusal with no readable words, empty or cut short, is cancelled with the HTTP status instead.
 - **The store's description says what the scheduler does**: levelling and timelapse per job,
   toolheads matched or chosen, the finish time before you save, and the page's two languages.
 

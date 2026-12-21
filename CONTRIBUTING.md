@@ -288,8 +288,16 @@ release, which is what keeps a run from ever overwriting what was published. Nor
 release be reused, because a re-run builds and signs the package again, and the store entry it
 writes describes that new package, not the one on the release. So delete the release, keep the tag,
 fix the cause, and re-run the workflow, which publishes the release again from the same tagged
-commit. Delete only a release whose index pull request was never opened or never merged: one the
-store already lists must stay, and is fixed by a new version instead.
+commit.
+
+- **First close the index pull request, if the failed run opened one**, and check that it was not
+  merged. A re-run opens a new one rather than updating it, and the old one points at the files of
+  the release about to be deleted: merged later, it would list downloads that no longer exist.
+- **Only a cause outside the tagged commit is fixed this way**: a secret, an expired token, the
+  fork out of sync, the index briefly refusing. A re-run builds from the commit the tag names, so a
+  fix to `release.yml`, its pinned builder or Action, or anything else in the repo does not reach
+  it. That fix goes out as a new version, with a tag of its own.
+- **A release the store already lists stays.** It is fixed by a new version, never deleted.
 
 ```sh
 gh release delete plugin-print-scheduler-v<version> --repo Mauker1/B3_Print_Scheduler
