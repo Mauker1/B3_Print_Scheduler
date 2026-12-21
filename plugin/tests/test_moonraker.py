@@ -10,12 +10,17 @@ printer's current value while a sent one overwrites it.
 
 from __future__ import annotations
 
+import io
+from email.message import Message
+from http.client import IncompleteRead
+from urllib.error import HTTPError
+
 from print_scheduler import (
     build_start_script,
     print_records_from_history,
     snapshot_from_status,
 )
-from print_scheduler.moonraker import refusal_message
+from print_scheduler.moonraker import printer_refusal, refusal_message
 
 BENCHY = "3DBenchy_ASA_HF_48m40s.gcode"
 
@@ -143,3 +148,28 @@ def test_a_refusal_of_another_shape_is_kept_whole() -> None:
     assert refusal_message("502 Bad Gateway") == "502 Bad Gateway"
     assert refusal_message('{"result": "ok"}') == '{"result": "ok"}'
     assert refusal_message('{"error": {"message": ""}}') == '{"error": {"message": ""}}'
+
+
+class CutShortAnswer(io.BytesIO):
+    """An error answer whose connection closed before its declared length."""
+
+    def read(self, size: int | None = -1) -> bytes:
+        raise IncompleteRead(b"{\"error\": {\"mess", 120)
+
+
+def refused_with(answer: io.BytesIO) -> HTTPError:
+    return HTTPError("/printer/gcode/script", 400, "Bad Request", Message(), answer)
+
+
+def test_a_refusal_with_an_empty_answer_says_the_http_status() -> None:
+    assert printer_refusal(refused_with(io.BytesIO(b""))) == "HTTP Error 400: Bad Request"
+    assert printer_refusal(refused_with(io.BytesIO(b"  \n"))) == "HTTP Error 400: Bad Request"
+
+
+def test_a_refusal_cut_short_is_still_a_refusal_rather_than_an_exception() -> None:
+    assert printer_refusal(refused_with(CutShortAnswer())) == "HTTP Error 400: Bad Request"
+
+
+def test_a_refusal_with_words_keeps_them() -> None:
+    answer = io.BytesIO(b'{"error": {"code": 400, "message": "SD busy", "traceback": "..."}}')
+    assert printer_refusal(refused_with(answer)) == "SD busy"
