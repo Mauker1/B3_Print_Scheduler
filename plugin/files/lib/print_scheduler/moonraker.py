@@ -4,13 +4,13 @@
 
 Two ways to start a print, chosen by what the printer offers rather than by what it is.
 
-`SDCARD_PRINT_FILE_WITH_PARAMETERS` is what the Snapmaker interface itself calls, and it is the only
-way to set the per-print preferences: whether the bed is meshed and whether a timelapse is recorded
-are held in the printer's print task config, not in the gcode file, so a print started any other way
-inherits whatever the last one used. Every parameter of that command is optional and an omitted one
-keeps its previous value, which is why only the three we understand exactly are sent. The interface
-also sends the whole slicer parameter set, but its encoding is not the metadata's encoding and a
-wrong flow ratio changes how the print extrudes, so those are left alone.
+`SDCARD_PRINT_FILE_WITH_PARAMETERS` is the Snapmaker U1's own start, the one its screen ends in,
+and it is the only way to set the per-print preferences: whether the bed is meshed and whether a
+timelapse is recorded are held in the printer's print task config, not in the gcode file, so a
+print started any other way inherits whatever the last one used. Every preference parameter is
+optional and an omitted one keeps its previous value. The slicer's own parameters go with it, read
+from the file's metadata exactly as Snapmaker's Moonraker writes them for the screen
+(`slicer_parameters.py` says why the printer cannot prepare its toolheads without them).
 
 Where the command does not exist, Moonraker's own `/printer/print/start` is used and the preference
 toggles have nothing to act on.
@@ -20,7 +20,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from http.client import HTTPException
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -35,6 +36,7 @@ from print_scheduler.printer import (
     SpoolLeft,
     StartRefusedError,
 )
+from print_scheduler.slicer_parameters import slicer_parameters
 
 PARAMETERISED_START_COMMAND = "SDCARD_PRINT_FILE_WITH_PARAMETERS"
 
@@ -63,6 +65,7 @@ def build_start_script(
     level_bed: bool | None,
     record_timelapse: bool | None,
     assignments: tuple[tuple[int, int], ...] = (),
+    slicer_metadata: Mapping[str, Any] | None = None,
 ) -> str:
     """Build the start command.
 
@@ -75,7 +78,9 @@ def build_start_script(
 
     A preference left as None is omitted, which leaves the printer's current value alone rather
     than silently choosing one on the person's behalf. No assignments means a printer with no
-    toolhead map to program, so nothing about it is sent.
+    toolhead map to program, so nothing about it is sent. The slicer's parameters come last, as
+    Moonraker orders them, so the toolhead map is in place when the printer reads which toolheads
+    the file uses.
     """
     parameters = [f'FILENAME="{filename}"']
     if assignments:
@@ -85,6 +90,7 @@ def build_start_script(
         parameters.append(f"BED_LEVEL={int(level_bed)}")
     if record_timelapse is not None:
         parameters.append(f"TIME_LAPSE_CAMERA={int(record_timelapse)}")
+    parameters.extend(slicer_parameters(slicer_metadata or {}))
     return f"{PARAMETERISED_START_COMMAND} " + " ".join(parameters)
 
 
@@ -194,6 +200,34 @@ def snapshot_from_status(status: dict[str, Any]) -> PrinterSnapshot:
 # Clears a finished print. Also stops a running one, which is the whole reason it is only ever
 # sent by `ScheduleService.dismiss_finished_print`, straight after asking the printer its state.
 DISMISS_COMMAND = "SDCARD_RESET_FILE"
+
+def refusal_message(answer: str) -> str:
+    """The printer's own words out of Moonraker's error answer, without its traceback.
+
+    Moonraker answers a refused request with `{"error": {"code", "message", "traceback"}}`.
+    The message is what Klipper said, verbatim; the traceback is Moonraker's own call stack,
+    which helps nobody reading why a job did not run. An answer of any other shape is kept
+    whole rather than guessed at.
+    """
+    try:
+        message = json.loads(answer)["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        return answer
+    return message if isinstance(message, str) and message else answer
+
+
+def printer_refusal(refused: HTTPError) -> str:
+    """What the printer said when it refused, or the HTTP status when it said nothing readable.
+
+    An empty answer, or one cut short before its declared length, still has to become a
+    refusal: an exception escaping from here would leave the start neither made nor cancelled.
+    """
+    try:
+        answer = refused.read().decode("utf-8", "replace")
+    except (OSError, HTTPException):
+        return str(refused)
+    return refusal_message(answer) if answer.strip() else str(refused)
+
 
 class MoonrakerPrinter:
     """Talks to Moonraker over the loopback interface."""
@@ -362,14 +396,41 @@ class MoonrakerPrinter:
             return None
 
     def supports_print_preferences(self) -> bool:
-        """Whether this printer offers the parameterised start command. Asked once, then kept."""
+        """Whether this printer offers the parameterised start command. Asked once, then kept.
+
+        A printer that cannot be asked offers no preference controls on the page for now.
+        Starting is stricter, see `_parameterised_start_or_refusal`.
+        """
+        try:
+            return self._has_parameterised_start()
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def _has_parameterised_start(self) -> bool:
+        """Ask the printer, and keep only an answer: a failed question is asked again."""
         if self._parameterised_start is None:
-            try:
-                commands = self._get_result("/printer/gcode/help")
-                self._parameterised_start = PARAMETERISED_START_COMMAND in commands
-            except (OSError, ValueError, KeyError, TypeError):
-                return False
+            commands = self._get_result("/printer/gcode/help")
+            self._parameterised_start = PARAMETERISED_START_COMMAND in commands
         return self._parameterised_start
+
+    def _parameterised_start_or_refusal(self) -> bool:
+        """Which start this printer takes, or a refusal when it cannot say.
+
+        Not knowing is not the same as a printer without the command. On a U1 the plain start
+        would run with the last print's toolhead map and none of the toolhead preparation, so
+        a start that cannot tell which printer it is talking to is not sent.
+        """
+        try:
+            return self._has_parameterised_start()
+        except HTTPError as refused:
+            raise StartRefusedError(
+                f"could not ask the printer which start command it takes: "
+                f"{printer_refusal(refused)}"
+            ) from refused
+        except (OSError, ValueError, KeyError, TypeError) as unanswered:
+            raise StartRefusedError(
+                f"could not ask the printer which start command it takes: {unanswered}"
+            ) from unanswered
 
     def start_print(
         self,
@@ -379,11 +440,31 @@ class MoonrakerPrinter:
         assignments: tuple[tuple[int, int], ...] = (),
     ) -> None:
         """Start the print, or raise StartRefusedError carrying the printer's own message."""
-        if self.supports_print_preferences():
-            script = build_start_script(filename, level_bed, record_timelapse, assignments)
+        if self._parameterised_start_or_refusal():
+            script = build_start_script(
+                filename,
+                level_bed,
+                record_timelapse,
+                assignments,
+                self._metadata_for_the_start(filename),
+            )
             self._post(f"/printer/gcode/script?script={quote(script)}")
             return
         self._post(f"/printer/print/start?filename={quote(filename)}")
+
+    def _metadata_for_the_start(self, filename: str) -> dict[str, Any]:
+        """The file's metadata, or a refusal: without it the printer prepares no toolhead."""
+        try:
+            return self.file_metadata(filename)
+        except HTTPError as refused:
+            raise StartRefusedError(
+                f"could not read the file's metadata, which the start needs: "
+                f"{printer_refusal(refused)}"
+            ) from refused
+        except (OSError, ValueError, KeyError, TypeError) as unreadable:
+            raise StartRefusedError(
+                f"could not read the file's metadata, which the start needs: {unreadable}"
+            ) from unreadable
 
     def dismiss_finished_print(self) -> None:
         """Send the command Mainsail's own Clear button sends, and nothing else.
@@ -396,7 +477,7 @@ class MoonrakerPrinter:
         try:
             self._request(path, "POST", START_TIMEOUT_SECONDS)
         except HTTPError as refused:
-            raise DismissRefusedError(refused.read().decode("utf-8", "replace")) from refused
+            raise DismissRefusedError(printer_refusal(refused)) from refused
         except (OSError, ValueError) as unreachable:
             raise DismissRefusedError(str(unreachable)) from unreachable
 
@@ -404,6 +485,6 @@ class MoonrakerPrinter:
         try:
             self._request(path, "POST", START_TIMEOUT_SECONDS)
         except HTTPError as refused:
-            raise StartRefusedError(refused.read().decode("utf-8", "replace")) from refused
+            raise StartRefusedError(printer_refusal(refused)) from refused
         except (OSError, ValueError) as unreachable:
             raise StartRefusedError(str(unreachable)) from unreachable

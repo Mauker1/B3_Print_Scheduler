@@ -250,6 +250,12 @@ Work reaches `main` in two steps:
    Merge it with a merge commit, not a squash or a rebase, so the commits on `dev`, and any tag
    already on one of them, stay reachable from `main`.
 
+Before the tag, the release's pull request carries its docs, as its checklist says
+(`.github/pull_request_template.md`): the store's description in `plugin/manifest.json`, the
+repo's README and `plugin/doc/README.md`. `plugin/tests/test_release_docs.py` fails the gate when
+one of them leaves out a per-print preference, a page language, the toolheads or the finish time,
+or when the version has no changelog entry.
+
 Then tag the merge on `main` with this plugin's name and that exact number, and push the tag:
 
 ```sh
@@ -259,9 +265,15 @@ git tag plugin-print-scheduler-v<version>
 git push origin plugin-print-scheduler-v<version>
 ```
 
-A push to a branch publishes nothing. CI runs the `b3-builder` Action, which packs and signs the `.b3`,
-cuts a release, and opens a pull request adding the plugin's atom to `Bespok3d/main-index` from
-this account's fork; the index maintainers accept it. That needs two repo secrets:
+A push to a branch publishes nothing. CI runs the tests against the tagged commit, then
+`scripts/build_release.sh` with the `b3-builder` CLI pinned in `release.yml`, which packs and signs
+the `.b3`; it cuts a release with the package, its README and CHANGELOG, and opens a pull request
+adding the plugin's atom to `Bespok3d/main-index` from this account's fork; the index maintainers
+accept it. The same script shows on your own machine what a tag would publish
+(`bash scripts/build_release.sh plugin-print-scheduler-v<version>`, unsigned without
+`B3D_SIGNING_KEY`). Keep the builder pin at the version `Bespok3d/main-index` checks submissions
+with: the index refuses an atom that leaves out a field its builder derives from the signed
+package. That needs two repo secrets:
 `REGISTRY_SIGNING_KEY` (the publisher key, whose public half is in `Mauker1/bespok3d-publisher`)
 and `CONTRIBUTOR_TOKEN` (a classic token of this account with the `public_repo` scope only, 90 days).
 Before pushing a release tag, press Sync fork on `Mauker1/main-index` if it is behind: the token has
@@ -269,6 +281,27 @@ no `workflow` scope, so GitHub refuses a push to the fork that brings in upstrea
 and the release then goes out without its index pull request.
 Do not hand-edit `index.json`, the `.atom.json`, `index.json.sig`, or anything under `dist/`: those
 are generated and signed by CI.
+
+**A run that failed after the release was created** (the store entry step or the index pull
+request, say) cannot simply be re-run: `gh release create` refuses a tag that already has a
+release, which is what keeps a run from ever overwriting what was published. Nor can the published
+release be reused, because a re-run builds and signs the package again, and the store entry it
+writes describes that new package, not the one on the release. So delete the release, keep the tag,
+fix the cause, and re-run the workflow, which publishes the release again from the same tagged
+commit.
+
+- **First close the index pull request, if the failed run opened one**, and check that it was not
+  merged. A re-run opens a new one rather than updating it, and the old one points at the files of
+  the release about to be deleted: merged later, it would list downloads that no longer exist.
+- **Only a cause outside the tagged commit is fixed this way**: a secret, an expired token, the
+  fork out of sync, the index briefly refusing. A re-run builds from the commit the tag names, so a
+  fix to `release.yml`, its pinned builder or Action, or anything else in the repo does not reach
+  it. That fix goes out as a new version, with a tag of its own.
+- **A release the store already lists stays.** It is fixed by a new version, never deleted.
+
+```sh
+gh release delete plugin-print-scheduler-v<version> --repo Mauker1/B3_Print_Scheduler
+```
 
 ### Hotfix
 

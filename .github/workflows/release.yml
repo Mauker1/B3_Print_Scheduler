@@ -2,9 +2,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 name: build-and-release
 
-# Build, test, pack, sign, release and index this repo's one plugin through the shared Bespok3d
-# build Action. Nothing about the pipeline lives here: what this file carries is who is publishing
-# (the identity inputs) and when (the trigger).
+# Publish the plugin as a GitHub release, from its version tag, and submit its entry to the Bespok3d
+# store. What gets built is scripts/build_release.sh, which runs the same on a laptop: what this
+# file adds is the tests first, the signing key, the upload, and the store entry.
+#
+# It calls the b3-builder CLI rather than its Action. The Action was rewritten into a prepared
+# release pipeline after the commit this repo had pinned (2026-08-30), and leaves the store entry
+# somewhere else; the CLI build is the same one Layer Intervalometer releases with. The store half
+# is the builder's own finalize-atom-urls and the index's register-atoms: the entry points at this
+# release's files, and goes to Bespok3d/main-index as a pull request from Mauker1's fork, which the
+# index maintainers merge.
 on:
   push:
     tags:
@@ -17,53 +24,118 @@ on:
       - 'plugin-*-v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  # The same tests a pull request runs, against the tagged commit, before anything is built.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   build-and-release:
+    needs: tests
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the release and upload the package and the docs
+    env:
+      # b3-builder 0.2.0 (tag v0.2.0, 2026-12-13), the builder main-index checks submissions with:
+      # its store entry carries every field main-index holds to the signed package (declares_root
+      # and runas_classes among them), and main-index refuses an entry that leaves one out. Pinned
+      # to a commit because this job holds the signing key: whoever can push to the builder must
+      # not be able to change what a release run executes. Move it when main-index moves to a
+      # newer builder.
+      BUILDER_COMMIT: 3109bfa4dbded003ec4f7bb47846df6125f0027d
+      RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-        # No `submodules:`, deliberately. lib_bespok3d is private and this repo's own token cannot
-        # read it, so the release has to stand up without the shared tooling. plugin/tests/run.sh
-        # builds its own runner for that reason.
+        # No `submodules:`, deliberately: the release stands up without the shared tooling.
 
       # The Run workflow button stays usable: this step, not a job level `if`, is what decides. A
-      # manual run against a release tag republishes it; a manual run against a branch is refused
-      # here, loudly, instead of skipping the job and reporting success.
+      # manual run against a release tag that has no release yet publishes it; a manual run against
+      # a branch is refused here, loudly, instead of skipping the job and reporting success.
       - name: Refuse a ref that is not a plugin release tag
-        run: sh scripts/tag_version_guard.sh "${{ github.ref_name }}"
+        run: sh scripts/tag_version_guard.sh "$RELEASE_TAG"
 
-      # The printer runs 3.11, so the suite that gates this release runs on 3.11. Without this the
-      # runner's own python3 is 3.12 and plugin/tests/run.sh refuses to test on it.
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+      - name: Refuse to publish unsigned
+        env:
+          SIGNING_KEY_IS_SET: ${{ secrets.REGISTRY_SIGNING_KEY != '' }}
+        run: |
+          if [ "$SIGNING_KEY_IS_SET" != true ]; then
+            echo "The repo secret REGISTRY_SIGNING_KEY is not set: add the publisher key's armored" \
+                 "private half before releasing." >&2
+            exit 1
+          fi
 
-      - uses: Bespok3d/b3-builder@c0180cb4f5cb1080bae1e425696a43539eaac906  # main @ 2026-08-30
+      # Checked before anything is published, so a release never goes out that the store step after
+      # it cannot submit.
+      - name: Refuse to publish what cannot reach the store
+        env:
+          CONTRIBUTOR_TOKEN_IS_SET: ${{ secrets.CONTRIBUTOR_TOKEN != '' }}
+        run: |
+          if [ "$CONTRIBUTOR_TOKEN_IS_SET" != true ]; then
+            echo "The repo secret CONTRIBUTOR_TOKEN is not set: add the token that opens the" \
+                 "index pull request from Mauker1/main-index before releasing." >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
         with:
-          unit: repo
-          # A personal publisher, not the org: the fingerprint of this key is stamped into the
-          # packed manifest and the catalog entry in place of the source's PLACEHOLDER, so it is
-          # what says where the package came from. Repo secret, armored, no passphrase. Its public
+          node-version: '24'
+
+      - name: Install the builder
+        run: npm install --prefix "$RUNNER_TEMP/b3-builder" "github:Bespok3d/b3-builder#$BUILDER_COMMIT"
+
+      - name: Build what the tag publishes
+        env:
+          B3_BUILDER: ${{ runner.temp }}/b3-builder/node_modules/.bin/b3-builder
+          # The builder reads the key from here, never from its arguments; it stamps the key's
+          # fingerprint as the package's publisher. A personal publisher, not the org: its public
           # half is published at Mauker1/bespok3d-publisher, keys/<fingerprint>/key.asc, which is
           # where the app and the index reviewers look it up.
-          signing-key: ${{ secrets.REGISTRY_SIGNING_KEY }}
-          atom-repo: ${{ github.repository }}
-          # No list identity (list-name, list-publisher, list-ref-name, main-index-repo,
-          # main-index-token), on purpose. The index no longer links a sub-list signed by a
-          # publisher's own key; a third party publisher submits atoms instead. Without a list
-          # identity the builder builds atoms only, and leaves the finalized atom, its download_url
-          # pointing at this release's asset, in dist/ for the next step.
+          B3D_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
+        run: bash scripts/build_release.sh "$RELEASE_TAG" "$RUNNER_TEMP/release"
+
+      # `gh release create` refuses a tag that already has a release, so a run can never overwrite
+      # what was published.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$RELEASE_TAG" --notes-file release-notes.md --latest \
+              ./*.b3 ./*-README.md ./*-CHANGELOG.md
+
+      # The store entry the builder wrote names its .b3 and docs by file name; the app fetches them
+      # by their API URL (the asset's .url, not browser_download_url), so the entry is rewritten with
+      # this release's URLs before it goes anywhere. finalize-atom-urls fails if the .b3 is missing.
+      # The entry then moves alone into its own folder under the name main-index keeps
+      # (<name>.atom.json), so nothing else in the build folder is submitted.
+      - name: Point the store entry at this release's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINALIZE_ATOM_URLS: ${{ runner.temp }}/b3-builder/node_modules/@bespok3d/builder/dist/action/finalize-atom-urls.js
+        working-directory: ${{ runner.temp }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" \
+              --jq '[.assets[] | {(.name): .url}] | add' > release-asset-urls.json
+          node "$FINALIZE_ATOM_URLS" release release-asset-urls.json
+          mkdir store-entry
+          for live_atom in release/*.live.atom.json; do
+              package_name="$(basename "$live_atom" .live.atom.json)"
+              mv "$live_atom" "store-entry/$package_name.atom.json"
+          done
+          jq '{name, version, channel, download_url, doc_url, changelog_url}' store-entry/*.atom.json
 
       # The atom goes to the index as a pull request from this account's own fork of
       # Bespok3d/main-index, opened by the index's own Action. It checks that the index still
       # assembles with the atom before anything is pushed. CONTRIBUTOR_TOKEN is a token of this
       # account that can fork Bespok3d/main-index and open a pull request there; it has no write
       # access to the index itself, and the upstream token must never be passed here. Accepting the
-      # pull request, and signing the index, stays with the index maintainers.
+      # pull request, and signing the index, stays with the index maintainers. Sync the fork before
+      # tagging (CONTRIBUTING.md, Release).
       - uses: Bespok3d/main-index/.github/actions/register-atoms@38adbedde0a4de9fdf1ad62ce0ade668bdcd7beb  # main @ 2026-12-02
         with:
           submission: pull-request
           contributor-token: ${{ secrets.CONTRIBUTOR_TOKEN }}
-          atoms-dir: dist
+          atoms-dir: ${{ runner.temp }}/store-entry
