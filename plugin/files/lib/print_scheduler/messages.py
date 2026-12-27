@@ -46,6 +46,16 @@ NESTED = "message"
 
 SECONDS_PER_MINUTE = 60
 
+# Said by a scheduler inside another interface, such as the card in Fluidd, and by nothing here.
+# They live in the same catalogues so that everything about the schedule is worded in one place.
+SAID_BY_OTHER_INTERFACES = (
+    "card.open-the-page",
+    "card.answer-it",
+    "card.press-again-to-cancel",
+    "card.not-running",
+    "card.and-more",
+)
+
 
 class Message(str, Enum):
     """Every key the Python side renders. The page has its own, checked against the same file."""
@@ -220,6 +230,24 @@ def catalogue(tag: str) -> dict[str, Any]:
         entries = {}
     _loaded[tag] = (changed_at, entries)
     return entries
+
+
+def closest_tag(tag: str) -> str:
+    """The catalogue to use for a language somebody asked for.
+
+    The language itself where we have it, another variety of it where we do not, so that a reader
+    of `pt` gets `pt-BR` rather than English, and English for everything else.
+    """
+    known = known_tags()
+    if tag in known:
+        return tag
+    language = tag.split("-")[0].lower()
+    return next((one for one in known if one.split("-")[0].lower() == language), ENGLISH)
+
+
+def wording(tag: str) -> dict[str, Any]:
+    """Every sentence in one language, with English standing in for any it is missing."""
+    return {**catalogue(ENGLISH), **catalogue(tag)}
 
 
 def say(tag: str, key: str, values: Mapping[str, Any] | None = None) -> str:

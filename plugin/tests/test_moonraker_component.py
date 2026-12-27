@@ -25,6 +25,7 @@ from urllib.request import Request, urlopen
 
 import pytest
 from print_scheduler import ScheduleService, ScheduleStore, Settings, build_server
+from print_scheduler.messages import say
 from print_scheduler.moonraker import SCHEDULE_CHANGED_PATH
 from printer_stand_in import BENCHY, CHINESE_NAME, StandInPrinter
 
@@ -106,7 +107,9 @@ class StandInWebRequest:
     def get_args(self) -> dict[str, Any]:
         return self.args
 
-    def get_str(self, name: str) -> str:
+    def get_str(self, name: str, default: str | None = None) -> str:
+        if name not in self.args and default is not None:
+            return default
         if name not in self.args:
             raise MoonrakerError(f"No data for argument: {name}")
         return str(self.args[name])
@@ -246,6 +249,17 @@ def test_a_file_is_described_whatever_its_name(moonraker: StandInMoonraker) -> N
     assert moonraker.call("file", filename=CHINESE_NAME)["filename"] == CHINESE_NAME
 
 
+@pytest.mark.parametrize(
+    ("asked", "given"), [("pt-BR", "pt-BR"), ("pt", "pt-BR"), ("de", "en"), ("../x", "en")]
+)
+def test_the_wording_comes_in_the_language_asked_for_or_the_closest(
+    moonraker: StandInMoonraker, asked: str, given: str
+) -> None:
+    answered = moonraker.call("wording", language=asked)
+    assert answered["language"] == given
+    assert answered["sentences"]["page.tomorrow"] == say(given, "page.tomorrow")
+
+
 def test_the_printer_and_the_status_are_answered(moonraker: StandInMoonraker) -> None:
     assert moonraker.call("printer")["reachable"] is True
     status = moonraker.call("status")
@@ -265,7 +279,8 @@ def test_a_stopped_scheduler_is_an_answer_for_status_and_a_clear_error_for_the_r
     for name, sent in (("list", {}), ("add", a_job())):
         with pytest.raises(MoonrakerError, match="did not answer") as stopped:
             moonraker.call(name, **sent)
-        assert stopped.value.status_code == 503
+        # Never 503, which Fluidd takes to mean that the printer has failed.
+        assert stopped.value.status_code == 502
 
 
 def test_clients_are_told_when_the_service_says_something_changed() -> None:
@@ -286,7 +301,7 @@ def test_nothing_that_can_start_a_print_at_once_is_offered() -> None:
     moonraker = moonraker_with_the_component(NOBODY_LISTENS_HERE)
     offered = {path.rsplit("/", 1)[1] for path in moonraker.endpoints}
     assert offered == {
-        "status", "list", "printer", "file", "add", "update", "cancel", "changed",
+        "status", "list", "printer", "file", "wording", "add", "update", "cancel", "changed",
     }
 
 

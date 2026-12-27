@@ -557,6 +557,7 @@ for the page.
 | `GET /server/scheduled_prints/list` | The schedule, and how long this printer takes to get ready |
 | `GET /server/scheduled_prints/printer` | The printer's state, and whether it offers levelling and timelapse per job |
 | `GET /server/scheduled_prints/file?filename=` | What a file needs, and the toolheads the scheduler would pick |
+| `GET /server/scheduled_prints/wording?language=` | Every sentence about the schedule, in the language asked for or the closest one there is |
 | `POST /server/scheduled_prints/add` | Add a job |
 | `POST /server/scheduled_prints/update` | Replace a waiting job, named by `job_id` |
 | `POST /server/scheduled_prints/cancel` | Cancel a job, named by `job_id` |
@@ -569,6 +570,8 @@ read the list again.
 `message` in English, and a `key` with its `values` for saying it in another language. `start_at` is
 in seconds since the epoch, and `bed_acknowledged` is the promise that the bed will be clear, so set
 it only when a person has made that promise.
+
+While the scheduler is not running, every request but `status` answers with the error 502.
 
 Two things are left to the page on purpose: starting a held job, and accepting its toolheads. Either
 can start a print at once, and the page is where everything about the job is on screen.

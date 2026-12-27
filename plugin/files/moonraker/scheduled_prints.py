@@ -35,8 +35,9 @@ READ_TIMEOUT_SECONDS = 15.0
 CHANGE_TIMEOUT_SECONDS = 75.0
 
 HTTP_BAD_REQUEST = 400
+# Said too when the scheduler is not running. The obvious 503 is taken: Moonraker answers 503 when
+# Klipper is down, and Fluidd reads it from anywhere as the printer itself having failed.
 HTTP_BAD_GATEWAY = 502
-HTTP_UNAVAILABLE = 503
 
 # What a client may send about a job. Anything else in the request is dropped here.
 JOB_FIELDS = (
@@ -68,6 +69,7 @@ class ScheduledPrints:
             ("list", "GET", self._answer_list),
             ("printer", "GET", self._answer_printer),
             ("file", "GET", self._answer_file),
+            ("wording", "GET", self._answer_wording),
             ("add", "POST", self._add),
             ("update", "POST", self._update),
             ("cancel", "POST", self._cancel),
@@ -95,6 +97,10 @@ class ScheduledPrints:
     async def _answer_file(self, web_request: Any) -> Any:
         filename = web_request.get_str("filename")
         return await self._read(f"/file?filename={quote(filename, safe='')}")
+
+    async def _answer_wording(self, web_request: Any) -> Any:
+        language = web_request.get_str("language", "en")
+        return await self._read(f"/wording?language={quote(language, safe='')}")
 
     async def _add(self, web_request: Any) -> dict[str, Any]:
         return await self._change("/jobs", job_in(web_request))
@@ -153,7 +159,7 @@ class ScheduledPrints:
         said = what_the_service_said(response)
         if "error" not in said:
             return self._moonraker_error(
-                f"The print scheduler did not answer: {response.error}", HTTP_UNAVAILABLE
+                f"The print scheduler did not answer: {response.error}", HTTP_BAD_GATEWAY
             )
         malformed = response.status_code == HTTP_BAD_REQUEST
         status = HTTP_BAD_REQUEST if malformed else HTTP_BAD_GATEWAY

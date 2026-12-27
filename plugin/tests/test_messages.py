@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 from print_scheduler import ENGLISH, Message, Said, catalogue, known_tags, messages, say
-from print_scheduler.messages import LOCALE_DIR
+from print_scheduler.messages import LOCALE_DIR, SAID_BY_OTHER_INTERFACES
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent / "files" / "lib" / "print_scheduler"
 
@@ -61,7 +61,8 @@ def source_of_the_package() -> str:
 def keys_the_code_uses() -> set[str]:
     page = (PACKAGE_ROOT / "page.py").read_text(encoding="utf-8")
     from_the_page = {found for pattern in KEYS_IN_THE_PAGE for found in pattern.findall(page)}
-    return {message.value for message in Message} | from_the_page
+    elsewhere = set(SAID_BY_OTHER_INTERFACES)
+    return {message.value for message in Message} | from_the_page | elsewhere
 
 
 def test_english_holds_exactly_the_keys_the_code_uses() -> None:

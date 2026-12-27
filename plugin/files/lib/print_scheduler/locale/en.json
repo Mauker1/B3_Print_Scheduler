@@ -256,5 +256,13 @@
   "page.quick-tomorrow-at": "Tomorrow {time}",
   "page.quick-tonight-at": "Tonight {time}",
   "page.would-start-during": "{filename} is projected to still be printing at that time, so this job would be cancelled as busy.",
-  "page.would-run-into": "This print is projected to still be running when {filename} is due at {when}, so that job would be cancelled as busy."
+  "page.would-run-into": "This print is projected to still be running when {filename} is due at {when}, so that job would be cancelled as busy.",
+  "card.open-the-page": "Open the scheduler's page",
+  "card.answer-it": "Answer it",
+  "card.press-again-to-cancel": "Press again to cancel",
+  "card.not-running": "The print scheduler is not running.",
+  "card.and-more": {
+    "one": "and {count} more",
+    "other": "and {count} more"
+  }
 }

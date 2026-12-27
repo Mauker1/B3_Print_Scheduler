@@ -256,5 +256,13 @@
   "page.quick-tomorrow-at": "Amanhã {time}",
   "page.quick-tonight-at": "Hoje à noite {time}",
   "page.would-start-during": "{filename} deve ainda estar imprimindo nesse horário, então esta tarefa seria cancelada por impressora ocupada.",
-  "page.would-run-into": "Esta impressão deve ainda estar rodando quando {filename} vencer, às {when}, então aquela tarefa seria cancelada por impressora ocupada."
+  "page.would-run-into": "Esta impressão deve ainda estar rodando quando {filename} vencer, às {when}, então aquela tarefa seria cancelada por impressora ocupada.",
+  "card.open-the-page": "Abrir a página do agendador",
+  "card.answer-it": "Responder",
+  "card.press-again-to-cancel": "Pressione de novo para cancelar",
+  "card.not-running": "O agendador de impressões não está em execução.",
+  "card.and-more": {
+    "one": "e mais {count}",
+    "other": "e mais {count}"
+  }
 }
