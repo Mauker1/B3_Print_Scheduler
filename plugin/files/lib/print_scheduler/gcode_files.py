@@ -37,6 +37,9 @@ from typing import Any
 # second. Normalising the first into the second handles both without guessing which is which.
 QUOTED_SEPARATOR = '";"'
 
+# What both the slicer and the printer call a high flow nozzle.
+HIGH_FLOW = "high_flow"
+
 # Never read as file data. Named here so the intent is greppable and so the test can assert it.
 LOADED_SPOOL_FIELD = "filament_colors"
 
@@ -54,6 +57,8 @@ class ToolUse:
     filament_name: str
     colour: str
     nozzle_temperature: float
+    # Sliced for a high flow nozzle. Said per slot, because the slicer says it per filament.
+    high_flow: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -64,6 +69,7 @@ class ToolUse:
             "filament_name": self.filament_name,
             "colour": self.colour,
             "nozzle_temperature": self.nozzle_temperature,
+            "high_flow": self.high_flow,
         }
 
 
@@ -78,6 +84,8 @@ class FileSummary:
     chamber_temperature: float
     layer_count: int
     slicer: str
+    # Zero when the file does not say. One for the whole file, as the printer compares it.
+    nozzle_diameter: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +96,7 @@ class FileSummary:
             "chamber_temperature": self.chamber_temperature,
             "layer_count": self.layer_count,
             "slicer": self.slicer,
+            "nozzle_diameter": self.nozzle_diameter,
         }
 
 
@@ -204,6 +213,23 @@ def _colours_of(metadata: dict[str, Any]) -> tuple[str, ...]:
     return tuple(str(one) for one in standard) if isinstance(standard, list) else ()
 
 
+def _flow_types_of(metadata: dict[str, Any]) -> tuple[str, ...]:
+    """The nozzle flow each slot was sliced for. The U1 writes it as `standard,high_flow`."""
+    stated = metadata.get("filament_volume_type")
+    if isinstance(stated, list):
+        return tuple(str(one).strip() for one in stated)
+    return tuple(part.strip().strip('"') for part in str(stated or "").split(","))
+
+
+def _nozzle_diameter_of(metadata: dict[str, Any]) -> float:
+    """The nozzle this file was sliced for: the U1's list, or the one number Moonraker keeps.
+
+    The first of the list, because that is the one the printer compares with every toolhead.
+    """
+    listed = _number_at(metadata.get("nozzle_diameter_list"), 0)
+    return listed or _as_float(metadata.get("nozzle_diameter"))
+
+
 def tools_used(metadata: dict[str, Any]) -> tuple[ToolUse, ...]:
     """The slots this file extrudes from, in order."""
     weights = _detailed_or_standard(metadata, "filament_weight", "filament_weights")
@@ -214,6 +240,7 @@ def tools_used(metadata: dict[str, Any]) -> tuple[ToolUse, ...]:
         colours=_colours_of(metadata),
         weights=weights,
         temperatures=temperatures,
+        flow_types=_flow_types_of(metadata),
     )
     used_mm = metadata.get("filament_used_mm")
     if isinstance(used_mm, list):
@@ -234,6 +261,7 @@ class _Described:
     colours: tuple[str, ...]
     weights: Any
     temperatures: Any
+    flow_types: tuple[str, ...]
 
 
 def _one_slot(described: _Described, index: int, used_mm: float) -> ToolUse:
@@ -245,6 +273,7 @@ def _one_slot(described: _Described, index: int, used_mm: float) -> ToolUse:
         filament_name=_text_at(described.names, index),
         colour=_text_at(described.colours, index),
         nozzle_temperature=_number_at(described.temperatures, index),
+        high_flow=_text_at(described.flow_types, index) == HIGH_FLOW,
     )
 
 
@@ -283,4 +312,5 @@ def summarise(filename: str, metadata: dict[str, Any]) -> FileSummary:
         chamber_temperature=_as_float(metadata.get("chamber_temp")),
         layer_count=int(_as_float(metadata.get("layer_count"))),
         slicer=str(metadata.get("slicer", "")),
+        nozzle_diameter=_nozzle_diameter_of(metadata),
     )

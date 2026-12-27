@@ -27,9 +27,10 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from print_scheduler.gcode_files import best_thumbnail
+from print_scheduler.gcode_files import HIGH_FLOW, best_thumbnail
 from print_scheduler.printer import (
     DismissRefusedError,
+    FittedNozzle,
     LoadedFilament,
     PrinterSnapshot,
     PrintRecord,
@@ -61,6 +62,9 @@ AFC_LANE_PREFIX = "AFC_lane "
 # Klipper's extruders: `extruder` is the first, `extruder1` the second.
 EXTRUDER_NAME = re.compile(r"extruder(\d*)")
 SPOOLMAN_COMPONENT = "spoolman"
+# Klipper answers an extruder it does not have with nothing, so asking for more than a printer has
+# costs no more than asking for exactly as many.
+MOST_TOOLHEADS = 8
 
 
 def build_start_script(
@@ -136,6 +140,23 @@ def toolhead_of_extruder(name: Any) -> int | None:
     if found is None:
         return None
     return int(found.group(1) or 0)
+
+
+def nozzles_from_extruders(status: dict[str, Any]) -> tuple[FittedNozzle, ...]:
+    """The nozzle on each toolhead, from what the U1's extruders report about theirs.
+
+    Mainline Klipper reports neither field, and then there is nothing to compare a file with.
+    """
+    found = []
+    for name, extruder in status.items():
+        toolhead = toolhead_of_extruder(name)
+        if toolhead is None or not isinstance(extruder, dict):
+            continue
+        diameter = extruder.get("nozzle_diameter")
+        if isinstance(diameter, (int, float)) and diameter > 0:
+            high_flow = extruder.get("nozzle_volume_type") == HIGH_FLOW
+            found.append(FittedNozzle(toolhead, float(diameter), high_flow))
+    return tuple(sorted(found, key=lambda one: one.toolhead))
 
 
 def spools_from_tool_macros(status: dict[str, Any]) -> dict[int, int]:
@@ -350,6 +371,11 @@ class MoonrakerPrinter:
         result = self._get_result("/printer/objects/query?print_task_config")
         config = result["status"].get("print_task_config")
         return () if config is None else loaded_filaments_from_config(config)
+
+    def fitted_nozzles(self) -> tuple[FittedNozzle, ...]:
+        """The nozzle on each toolhead. Empty on a printer whose extruders do not say."""
+        extruders = ["extruder", *(f"extruder{index}" for index in range(1, MOST_TOOLHEADS))]
+        return nozzles_from_extruders(self._objects(extruders))
 
     def filament_left(self) -> tuple[SpoolLeft, ...]:
         """How much is left on the spool in each toolhead, from Spoolman, where it can be known.

@@ -327,6 +327,8 @@ def serve_file_summary(handler: SchedulerRequestHandler) -> None:
         {"toolhead": one.toolhead, "spool_id": one.spool_id, "grams": one.grams}
         for one in schedule.filament_left()
     ]
+    # The nozzle on each toolhead, for the same reason: only the page knows the map.
+    payload["nozzles"] = [one.to_dict() for one in schedule.fitted_nozzles()]
     handler.respond_json(HTTPStatus.OK, payload)
 
 

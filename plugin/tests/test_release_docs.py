@@ -43,7 +43,7 @@ LANGUAGE_WORDS = {
 }
 
 # What no single list in the code holds, and every reader should still find.
-FEATURE_WORDS = ("toolhead", "finish", "through Moonraker")
+FEATURE_WORDS = ("toolhead", "finish", "through Moonraker", "nozzle")
 
 WHERE_PEOPLE_READ = ("the store's description", "README.md", "plugin/doc/README.md")
 

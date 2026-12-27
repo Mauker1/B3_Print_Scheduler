@@ -29,7 +29,8 @@ the page is in English and Brazilian Portuguese. On a Snapmaker U1 a scheduled s
 the printer's own screen sends, so each toolhead the print uses loads its filament from the side
 feeder first, as it does for a print started at the printer.
 
-Since 0.8.0 the schedule can also be read and changed through Moonraker, by a small component that
+Since 0.8.0 every job says which nozzle its file was sliced for, with a warning while you schedule
+when a toolhead has another one fitted. The schedule can also be read and changed through Moonraker, by a small component that
 passes every request to the scheduler. It is what a card in Fluidd or Mainsail would use.
 
 Tested against a Snapmaker U1 running Klipper and Moonraker, and against an Ender 2 Pro Max

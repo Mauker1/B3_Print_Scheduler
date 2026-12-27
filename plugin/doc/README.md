@@ -164,6 +164,24 @@ Without both, there is no warning and nothing else changes. A printer with a sin
 only Spoolman is not covered yet. The reading is reused for 30 seconds, so a spool you have just
 swapped can take that long to show.
 
+### The nozzle it was sliced for
+
+Since 0.8.0 the form and every job say which nozzle the file was sliced for, `0.4 mm`, and whether it
+needs a high flow one. Where the printer reports what is fitted, each toolhead in the list says that
+too, and gets a mark for whether it suits the file.
+
+A Snapmaker U1 refuses a file sliced for another nozzle, but only when the print starts. So the
+scheduler compares them with the U1's own rule and warns you while you can still do something:
+
+- the size has to be the same on every toolhead the print uses;
+- a filament sliced for high flow needs a high flow nozzle, and a high flow nozzle prints both kinds.
+
+It never stops you from scheduling, because you may change the nozzle before the job is due. The
+printer only knows what you tell it, so set the new nozzle on its screen: the warning goes away when
+the printer reports it. The printer still has the last word when the print starts. A printer that
+does not report its nozzles, as mainline Klipper does not, shows the file's size and compares
+nothing.
+
 ## How long it will take
 
 A slicer's estimate is how long the printing takes. It is not how long the job takes, because
