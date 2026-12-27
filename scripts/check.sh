@@ -32,7 +32,7 @@ b3d_python_tools
 # Scoped to the plugin, never to the repo root: at the root these would walk the submodule's own
 # tree, which gates itself and is not ours to rewrite.
 run_check "ruff"   ruff_in_dir "$PLUGIN_DIR" files tests
-run_check "mypy"   mypy_in_dir "$PLUGIN_DIR" files/lib/print_scheduler tests
+run_check "mypy"   mypy_in_dir "$PLUGIN_DIR" files/lib/print_scheduler files/moonraker tests
 run_check "pytest" pytest_in_dir "$PLUGIN_DIR" tests
 # The browser harness is ours too, so it is linted. It is not type checked or run here: it
 # imports playwright, which is not in the shared tool venv and is not a dependency of this

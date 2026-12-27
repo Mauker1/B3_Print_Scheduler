@@ -18,6 +18,8 @@ own mechanism rather than through a macro of ours. A job that has not fired yet 
 cancelled. The plugin runs a small supervised Python service that talks to Moonraker over the loopback
 interface, keeps the schedule in a JSON file under `$BESPOK3D/var/`, and serves a one page web UI through
 its own nginx location, behind the same authentication the rest of the printer's web interface uses.
+A small Moonraker component, `plugin/files/moonraker/scheduled_prints.py`, passes the same requests on
+for clients of Moonraker. It runs inside Moonraker's process, so it decides nothing and stays thin.
 
 A scheduler starts a print while nobody is watching, so it is a safety surface rather than a convenience
 feature, and most of its design is about refusing to start rather than about starting. It does not start

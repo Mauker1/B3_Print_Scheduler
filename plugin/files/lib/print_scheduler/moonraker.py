@@ -40,6 +40,9 @@ from print_scheduler.slicer_parameters import slicer_parameters
 
 PARAMETERISED_START_COMMAND = "SDCARD_PRINT_FILE_WITH_PARAMETERS"
 
+# Served by this plugin's own Moonraker component, `files/moonraker/scheduled_prints.py`.
+SCHEDULE_CHANGED_PATH = "/server/scheduled_prints/changed"
+
 READ_TIMEOUT_SECONDS = 10.0
 # Starting resets the loaded file and runs PRINT_PRESTART_CHECK before it answers.
 START_TIMEOUT_SECONDS = 60.0
@@ -257,6 +260,13 @@ class MoonrakerPrinter:
 
     def _get_result(self, path: str) -> Any:
         return self._request(path, "GET", READ_TIMEOUT_SECONDS)["result"]
+
+    def announce_schedule_change(self) -> None:
+        """Have Moonraker tell its clients to read the schedule again.
+
+        Raises when it could not, a 404 being a Moonraker without our component.
+        """
+        self._request(SCHEDULE_CHANGED_PATH, "POST", READ_TIMEOUT_SECONDS, {})
 
     def snapshot(self) -> PrinterSnapshot:
         """Read the printer's state. Unreachable is an answer, not an exception."""

@@ -192,6 +192,7 @@ class ScheduleService:
         self._printer = printer
         self._settings = settings
         self._heartbeat = heartbeat
+        self._when_changed: Callable[[], None] | None = None
         # Asked once, on the first tick, because that is the first moment a clock is handed in
         # and the last moment before anything could be started.
         self._asked_about_the_silence = False
@@ -205,6 +206,13 @@ class ScheduleService:
         self._clock = clock
         self._filament_lock = threading.Lock()
         self._filament_reading: tuple[float, tuple[SpoolLeft, ...]] | None = None
+
+    def tell_of_changes(self, when_changed: Callable[[], None]) -> None:
+        """Call this whenever the schedule changes.
+
+        It is called with the schedule's lock held, so whatever it does has to return at once.
+        """
+        self._when_changed = when_changed
 
     def jobs(self) -> list[Job]:
         with self._lock:
@@ -689,8 +697,12 @@ class ScheduleService:
         # for the list never to grow. It only ever drops settled jobs. The cap applied here is
         # the storage one, not the display one: forgetting a job on disk also forgets which
         # levelling choice its print was started with, and that cannot be recovered.
+        before = self._jobs
         self._jobs = trimmed_to(jobs, self.settled_stored())
         self._store.save(self._jobs)
+        # A tick remembers the schedule every time, and nearly always finds it as it was.
+        if self._when_changed is not None and self._jobs != before:
+            self._when_changed()
 
     def _find(self, job_id: str) -> Job:
         for job in self._jobs:

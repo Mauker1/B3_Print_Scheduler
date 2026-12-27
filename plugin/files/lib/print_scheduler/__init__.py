@@ -7,6 +7,7 @@ for names rather than importing files. That is what lets these modules be split,
 later without a single test changing.
 """
 
+from print_scheduler.announcer import NO_COMPONENT, ScheduleAnnouncer
 from print_scheduler.cli import (
     build_argument_parser,
     keep_ticking,
@@ -136,6 +137,8 @@ from print_scheduler.tool_mapping import (
 )
 
 __all__ = [
+    "NO_COMPONENT",
+    "ScheduleAnnouncer",
     "last_print_ended_at",
     "PrinterAsSeen",
     "GET_ROUTES",

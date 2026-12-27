@@ -5,6 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.8.0
+
+- **The schedule is available through Moonraker.** Fluidd, Mainsail and anything else connected to
+  Moonraker can now read the schedule, add a job, change it and cancel it, over the connection and
+  the login they already have, and are told when it changes. Nothing new appears on screen from
+  this alone: it is what a scheduler card inside Fluidd needs, and that card comes separately.
+- **Every rule still applies.** Moonraker only passes the request on. The scheduler decides, so a
+  job added this way is refused for the same reasons, bed promise included, as one added on the
+  page. Starting a held job and accepting its toolheads stay on the page.
+- **Installing now restarts Moonraker** as well as the web server, so install it between prints.
+  An update to this version asks you to agree to two new permissions for the same reason.
+
 ## 0.7.2
 
 - **A scheduled print on a Snapmaker U1 loads its filament first, as a print started from the

@@ -544,6 +544,35 @@ scheduler is a separate page rather than a view inside Mainsail, which is the sa
 no Mainsail version to work. If you would rather keep Mainsail where it is, use
 `"target": "_blank"` and the page opens in a new tab instead.
 
+## Using the schedule from other interfaces
+
+Since 0.8.0 the plugin adds a small component to Moonraker, `scheduled_prints`, so an interface that
+is already connected can work with the schedule through Moonraker, without opening this page. It carries no
+rules of its own: every request goes to the scheduler, which accepts or refuses it exactly as it does
+for the page.
+
+| Request | What it does |
+| --- | --- |
+| `GET /server/scheduled_prints/status` | Whether the scheduler is running, and its version |
+| `GET /server/scheduled_prints/list` | The schedule, and how long this printer takes to get ready |
+| `GET /server/scheduled_prints/printer` | The printer's state, and whether it offers levelling and timelapse per job |
+| `GET /server/scheduled_prints/file?filename=` | What a file needs, and the toolheads the scheduler would pick |
+| `POST /server/scheduled_prints/add` | Add a job |
+| `POST /server/scheduled_prints/update` | Replace a waiting job, named by `job_id` |
+| `POST /server/scheduled_prints/cancel` | Cancel a job, named by `job_id` |
+
+The same requests work over Moonraker's websocket, as `server.scheduled_prints.list` and so on. A
+client there is sent `notify_scheduled_prints_changed` when the schedule changes, with nothing in it:
+read the list again.
+
+`add`, `update` and `cancel` answer with `job` and `refused`, one of them empty. A refusal has a
+`message` in English, and a `key` with its `values` for saying it in another language. `start_at` is
+in seconds since the epoch, and `bed_acknowledged` is the promise that the bed will be clear, so set
+it only when a person has made that promise.
+
+Two things are left to the page on purpose: starting a held job, and accepting its toolheads. Either
+can start a print at once, and the page is where everything about the job is on screen.
+
 ## What has been tested, and where
 
 Everything here is exercised against a Snapmaker U1, which is the machine it was written on, and
@@ -567,6 +596,10 @@ One thing there is still only tested on a Snapmaker U1: **installing the package
 was run directly against that printer rather than installed on it, since Bespok3d does not run
 there. The install classes are mapped to real paths by each printer's own adapter, so a second
 adapter remains a thing this plugin has never met.
+
+The Moonraker component of 0.8.0 was run inside Snapmaker's own Moonraker from firmware 2.2.0, on a
+computer rather than a printer: jobs were added, changed, refused and cancelled over its websocket,
+and every change was announced.
 
 ## What it does not do yet
 

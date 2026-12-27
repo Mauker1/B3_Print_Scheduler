@@ -19,6 +19,7 @@ from pathlib import Path
 from types import FrameType
 from typing import TextIO
 
+from print_scheduler.announcer import ScheduleAnnouncer
 from print_scheduler.heartbeat import Heartbeat
 from print_scheduler.moonraker import MoonrakerPrinter
 from print_scheduler.server import SERVICE_NAME, SERVICE_VERSION, build_server
@@ -115,13 +116,28 @@ def keep_ticking(
             return
 
 
+def start_announcing(service: ScheduleService, printer: MoonrakerPrinter) -> None:
+    """Tell Moonraker's clients of every change from now on, on a thread of its own.
+
+    The first announcement is made at once, for a client that found the scheduler missing a moment
+    ago. The thread is never asked to stop, because it holds nothing that needs finishing.
+    """
+    announcer = ScheduleAnnouncer(printer.announce_schedule_change)
+    service.tell_of_changes(announcer.schedule_changed)
+    threading.Thread(
+        target=announcer.keep_announcing, name="print-scheduler-announce", daemon=True
+    ).start()
+    announcer.schedule_changed()
+
+
 def main(argv: Sequence[str]) -> int:
     """Serve, and tick, until a signal asks us to stop."""
     arguments = build_argument_parser().parse_args(argv)
     start_logging()
+    printer = MoonrakerPrinter(arguments.moonraker)
     service = ScheduleService(
         ScheduleStore(Path(arguments.state)),
-        MoonrakerPrinter(arguments.moonraker),
+        printer,
         Settings(Path(arguments.user_vars)),
         # Beside the schedule rather than given its own argument: it is the same data
         # directory, it lives and dies with the schedule it describes, and a second path to
@@ -154,6 +170,8 @@ def main(argv: Sequence[str]) -> int:
         arguments.state,
     )
     ticking.start()
+    # The server is already listening, so whoever is told now can already ask.
+    start_announcing(service, printer)
     try:
         server.serve_forever()
     finally:
