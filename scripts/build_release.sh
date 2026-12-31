@@ -11,10 +11,11 @@
 # It leaves the signed .b3, the package's store entry (print-scheduler.live.atom.json, written by the
 # builder), and its README and CHANGELOG named print-scheduler-<version>-README.md and -CHANGELOG.md:
 # the store page reads the docs released with the version it offers, and b3-builder's
-# finalize-atom-urls finds them under exactly those names.
+# finalize-atom-urls finds them under exactly those names. The standalone tarball, the install
+# without Bespok3d (standalone/README.md), goes beside them.
 #
-# Needs: jq and the b3-builder CLI (B3_BUILDER, default ~/.b3-builder's). The package is signed when
-# B3D_SIGNING_KEY holds an armored private key (the builder reads it from there, never from argv),
+# Needs: jq, python3 and the b3-builder CLI (B3_BUILDER, default ~/.b3-builder's). The package is
+# signed when B3D_SIGNING_KEY holds an armored private key (the builder reads it from there, never from argv),
 # and left unsigned otherwise. Nothing here publishes: the workflow uploads what this leaves.
 set -euo pipefail
 
@@ -57,6 +58,8 @@ fi
 # for (docAssetName: <plugin>-<version>-<file>).
 cp "$PLUGIN_DIR/doc/README.md" "$OUT_DIR/$plugin_name-$version-README.md"
 cp "$PLUGIN_DIR/doc/CHANGELOG.md" "$OUT_DIR/$plugin_name-$version-CHANGELOG.md"
+
+cp "$(python3 standalone/build_tarball.py)" "$OUT_DIR/"
 
 changelog_section > "$OUT_DIR/release-notes.md"
 if [ ! -s "$OUT_DIR/release-notes.md" ]; then

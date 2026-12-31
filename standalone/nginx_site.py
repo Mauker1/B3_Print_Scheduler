@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 Mauker and the Bespok3d contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Finding the web interface's nginx site, and the one line this install adds to it.
+
+The plugin's location file has to sit inside the `server` block that proxies Moonraker, because
+it uses that block's `apiserver` upstream and answers on the same address. On the U1 that is the
+`fluidd` site and on a Klipper host with Mainsail the `mainsail` one (both measured).
+The line carries a mark, so the uninstaller removes exactly what the installer added.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path, PurePosixPath
+
+from install_layout import followed, on_disk
+from refusal import InstallRefusedError
+
+NGINX_MAIN_CONFIG = PurePosixPath("/etc/nginx/nginx.conf")
+NGINX_SHARED_CONFIGS = PurePosixPath("/etc/nginx/conf.d")
+NGINX_SITES_ENABLED = PurePosixPath("/etc/nginx/sites-enabled")
+MOONRAKER_PROXY = "http://apiserver"
+INCLUDE_MARK = "# print-scheduler, standalone install"
+
+APISERVER_UPSTREAM = re.compile(r"^\s*upstream\s+apiserver\s*\{", re.MULTILINE)
+SERVER_BLOCK = re.compile(r"^\s*server\s*\{", re.MULTILINE)
+NGINX_COMMENT = re.compile(r"#[^\n]*")
+BRACE_DEPTH_STEP = {"{": 1, "}": -1}
+
+
+def moonraker_site(root: Path) -> Path:
+    """The one enabled site that proxies Moonraker, with its link followed so the link stays."""
+    sites_enabled = on_disk(root, NGINX_SITES_ENABLED)
+    enabled = sorted(sites_enabled.iterdir()) if sites_enabled.is_dir() else []
+    sites = [followed(root, site) for site in enabled]
+    moonraker_sites = [site for site in sites if MOONRAKER_PROXY in readable_text(site)]
+    if len(moonraker_sites) == 1:
+        return moonraker_sites[0]
+    raise InstallRefusedError(
+        f"Expected one nginx site in {NGINX_SITES_ENABLED} that proxies Moonraker, and found "
+        f"{len(moonraker_sites)}, so the installer does not know where its line goes."
+    )
+
+
+def require_apiserver_upstream(root: Path) -> None:
+    shared = on_disk(root, NGINX_SHARED_CONFIGS)
+    configs = [on_disk(root, NGINX_MAIN_CONFIG), moonraker_site(root)]
+    configs += sorted(shared.glob("*.conf")) if shared.is_dir() else []
+    if any(APISERVER_UPSTREAM.search(readable_text(config)) for config in configs):
+        return
+    raise InstallRefusedError(
+        "nginx defines no apiserver upstream, which the plugin's page relies on."
+    )
+
+
+def with_include(site_text: str, location_file: PurePosixPath) -> str:
+    """The site with our include line added at the end of its server block, once."""
+    if INCLUDE_MARK in site_text:
+        return site_text
+    code = NGINX_COMMENT.sub(lambda comment: " " * len(comment.group()), site_text)
+    server_blocks = list(SERVER_BLOCK.finditer(code))
+    if len(server_blocks) != 1:
+        raise InstallRefusedError(
+            f"The nginx site has {len(server_blocks)} server blocks; the installer only knows "
+            "where its line goes in a site with one."
+        )
+    closing = closing_brace(code, server_blocks[0].end() - 1)
+    line_start = site_text.rfind("\n", 0, closing) + 1
+    include_line = f"    include {location_file};  {INCLUDE_MARK}\n"
+    return site_text[:line_start] + include_line + site_text[line_start:]
+
+
+def without_include(site_text: str) -> str:
+    kept_lines = [line for line in site_text.splitlines(keepends=True) if INCLUDE_MARK not in line]
+    return "".join(kept_lines)
+
+
+def closing_brace(code: str, opening: int) -> int:
+    depth = 0
+    for index in range(opening, len(code)):
+        depth += BRACE_DEPTH_STEP.get(code[index], 0)
+        if depth == 0:
+            return index
+    raise InstallRefusedError("The nginx site's server block never closes.")
+
+
+def readable_text(config: Path) -> str:
+    try:
+        return config.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""

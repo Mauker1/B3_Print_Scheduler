@@ -1,0 +1,154 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 Mauker and the Bespok3d contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The install, as a list of named steps.
+
+Everything that can refuse without changing anything runs first. Then the order keeps the printer
+whole if a step fails: the code before the web line, the web line (tested by nginx and undone if
+refused) before the boot file, the service started, and Moonraker last, because its restart is the
+one step that takes the web interface away for a moment. If Moonraker does not come back with the
+component, its files are put back as they were and it is restarted once more.
+
+Running it again updates the code and keeps the schedule and the settings; on a U1 after a firmware
+update it is also the repair.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from boot_files import boot_file_text
+from boot_hook import add_boot_hook, check_boot_hook
+from code_placement import place_code
+from install_layout import (
+    SERVICE_NAME,
+    SNAPMAKER_U1,
+    InstallLayout,
+    detect_layout,
+    on_disk,
+    refuse_beside_bespok3d,
+)
+from moonraker_files import (
+    CONFIG_FILE_NAME,
+    check_moonraker_files,
+    join_moonraker,
+    leave_moonraker,
+)
+from moonraker_requests import component_problem, refuse_unless_idle, restart_moonraker
+from moonraker_services import add_service_name
+from nginx_include import add_include
+from nginx_site import moonraker_site, require_apiserver_upstream
+from refusal import InstallRefusedError
+from service_command import (
+    plugin_version,
+    read_manifest,
+    refuse_an_old_python,
+    service_command,
+)
+from service_control import install_boot_file, start_service, stop_service
+from settings_file import write_default_settings
+from system_commands import CommandRunner, require_success
+from write_layer import turn_write_layer_on, write_layer_is_on
+
+MANIFEST = PurePosixPath("plugin/manifest.json")
+LOCATION_FILE = PurePosixPath("files/etc/nginx/locations/print-scheduler.conf")
+
+
+@dataclass(frozen=True)
+class InstallRequest:
+    root: Path
+    source_root: Path
+    runner: CommandRunner
+    approve_write_layer: Callable[[], bool]
+    report: Callable[[str], None]
+
+
+def install(request: InstallRequest) -> None:
+    root, runner = request.root, request.runner
+    layout = detect_layout(root, runner, request.source_root)
+    manifest = read_manifest(request.source_root / MANIFEST)
+    service_words = service_command(manifest, layout)
+    refuse_an_old_python(service_words, runner)
+    refuse_what_cannot_work(root, layout, runner)
+    open_write_layer(request, layout)
+    stop_service(root, layout, runner)
+    place(request, layout)
+    prepare_data(request, layout)
+    write_default_settings(on_disk(root, layout.settings_file), manifest)
+    give_to_service_owner(request, layout)
+    add_include(root, layout.plugin_dir / LOCATION_FILE, runner)
+    install_boot_file(root, layout, boot_file_text(layout, service_words), runner)
+    add_boot_hook(root, layout)
+    if layout.moonraker_services_file is not None:
+        add_service_name(on_disk(root, layout.moonraker_services_file), SERVICE_NAME)
+    start_service(layout, runner)
+    settle_moonraker(request, layout)
+    request.report(
+        f"Print Scheduler {plugin_version(manifest)} is installed and running. Its page is "
+        "/print-scheduler/ on this printer's web address."
+    )
+    request.report(f"Its settings are in {layout.settings_file}.")
+
+
+def refuse_what_cannot_work(root: Path, layout: InstallLayout, runner: CommandRunner) -> None:
+    refuse_beside_bespok3d(root)
+    moonraker_site(root)
+    require_apiserver_upstream(root)
+    check_boot_hook(root, layout)
+    check_moonraker_files(root, layout)
+    refuse_unless_idle(runner)
+
+
+def open_write_layer(request: InstallRequest, layout: InstallLayout) -> None:
+    if layout.printer_kind != SNAPMAKER_U1 or write_layer_is_on(request.root):
+        return
+    if not request.approve_write_layer():
+        raise InstallRefusedError(
+            "The service cannot start at boot on a U1 without its write layer, so nothing was "
+            "changed. Run the installer again and answer yes to install."
+        )
+    request.report(turn_write_layer_on(request.root))
+    request.report("The write layer is on. A firmware update turns it off: run this again then.")
+
+
+def place(request: InstallRequest, layout: InstallLayout) -> None:
+    placed = place_code(request.source_root, on_disk(request.root, layout.code_dir))
+    if not placed:
+        request.report(f"The scheduler runs from {layout.code_dir}, where it is now.")
+
+
+def prepare_data(request: InstallRequest, layout: InstallLayout) -> None:
+    on_disk(request.root, layout.data_dir).mkdir(parents=True, exist_ok=True)
+    log_file = on_disk(request.root, layout.log_file)
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    log_file.touch()
+
+
+def give_to_service_owner(request: InstallRequest, layout: InstallLayout) -> None:
+    owned_paths = [str(layout.code_dir), str(layout.data_dir), str(layout.log_file)]
+    give_to_owner(request.runner, layout, owned_paths)
+
+
+def give_to_owner(runner: CommandRunner, layout: InstallLayout, paths: list[str]) -> None:
+    if layout.service_owner == "root":
+        return
+    chowned = runner.run(["chown", "-R", f"{layout.service_owner}:", *paths])
+    require_success(chowned, f"The files could not be given to {layout.service_owner}")
+
+
+def settle_moonraker(request: InstallRequest, layout: InstallLayout) -> None:
+    join_moonraker(request.root, layout)
+    give_to_owner(request.runner, layout, [str(layout.config_dir / CONFIG_FILE_NAME)])
+    request.report("Moonraker is restarting to load the scheduler's component.")
+    restart_moonraker(layout, request.runner)
+    problem = component_problem(request.runner)
+    if problem is None:
+        return
+    leave_moonraker(request.root, layout)
+    restart_moonraker(layout, request.runner)
+    raise InstallRefusedError(
+        f"{problem}, so Moonraker's files were put back as they were and it was restarted. The "
+        "scheduler and its own page are installed and work; what is missing is the schedule "
+        "inside Moonraker, which a card in Fluidd or Mainsail needs."
+    )

@@ -5,6 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.8.1
+
+- **It installs without Bespok3d too**, on a Klipper printer that runs on a Raspberry Pi or similar,
+  and on a Snapmaker U1. On a Klipper printer it is a `git clone` and one command, and updates come
+  through Fluidd's or Mainsail's update page. The steps are in the repository's
+  `standalone/README.md`. If you use Bespok3d, nothing changes: keep installing from the app.
+- **It runs on Python 3.9**, which Raspberry Pi OS Bullseye and some printers still have. It needed
+  3.10 before, and did not start on an older one.
+
 ## 0.8.0
 
 - **The schedule is available through Moonraker.** Fluidd, Mainsail and anything else connected to

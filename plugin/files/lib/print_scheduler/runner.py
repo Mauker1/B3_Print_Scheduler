@@ -115,7 +115,8 @@ class Moment:
     bed_confirmed: bool = False
 
 
-Rule = Callable[[Moment], Decision | None]
+# Quoted, because Python 3.9 cannot evaluate a `|` between types.
+Rule = Callable[[Moment], "Decision | None"]
 
 ANOTHER_JOB_STARTED = Decision(
     Action.CANCEL,

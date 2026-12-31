@@ -231,7 +231,8 @@ def _assign_each(slots: Sequence[ToolUse], loaded: Sequence[LoadedFilament]) -> 
                 loaded_colour=normalise_colour(candidate.colour),
                 wanted_material=slot.filament_type,
             )
-            for slot, candidate in zip(slots, chosen, strict=True)
+            # One toolhead for each slot, which is what the search answers with or not at all.
+            for slot, candidate in zip(slots, chosen)
         )
     )
 

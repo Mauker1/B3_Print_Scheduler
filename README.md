@@ -15,7 +15,8 @@ not idle, it will not start a job whose time has already passed, and it records 
 job it did not start. It cannot see the bed, and it does not pretend to.
 
 Bespok3d runs on stock Klipper firmware, so nothing here needs a custom firmware flash. The plugin
-ships as a signed `.b3` package that the Bespok3d desktop app installs onto the printer.
+ships as a signed `.b3` package that the Bespok3d desktop app installs onto the printer. It also
+installs [without Bespok3d](standalone/README.md), on a Klipper printer or a Snapmaker U1.
 
 ## Status
 
@@ -32,6 +33,9 @@ feeder first, as it does for a print started at the printer.
 Since 0.8.0 every job says which nozzle its file was sliced for, with a warning while you schedule
 when a toolhead has another one fitted. The schedule can also be read and changed through Moonraker, by a small component that
 passes every request to the scheduler. It is what a card in Fluidd or Mainsail would use.
+
+Since 0.8.1 it also installs without Bespok3d ([how](standalone/README.md)), and it runs on Python
+3.9 or newer.
 
 Tested against a Snapmaker U1 running Klipper and Moonraker, and against an Ender 2 Pro Max
 running mainline Klipper, Moonraker and Mainsail. Nothing in it is specific to either.
@@ -59,6 +63,7 @@ plugin/                 the plugin, and the unit b3-builder packs
   doc/                  user-facing docs, linked from the catalog entry
   tests/                runs against a stand-in Moonraker and an injected clock
 scripts/check.sh        the gate
+standalone/             the installer for a printer without Bespok3d, and its tests
 lib_bespok3d/           submodule: shared gate helpers and workspace detectors
 ```
 
