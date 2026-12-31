@@ -206,6 +206,10 @@ class Job:
     # the waiting row can say whether a spool has enough left without reading the file again.
     # Empty for a job scheduled before 0.6.0, which then simply says nothing about it.
     slot_grams: tuple[tuple[int, float], ...] = ()
+    # The nozzle the file was sliced for, taken when the job was scheduled like the grams, and the
+    # slots that need it to be a high flow one. Zero and empty for a job from before 0.8.0.
+    nozzle_diameter: float = 0.0
+    high_flow_slots: tuple[int, ...] = ()
     attempts: tuple[Attempt, ...] = field(default_factory=tuple)
 
     @property
@@ -249,6 +253,8 @@ class Job:
             if self.toolheads_seen is None
             else [one.to_dict() for one in self.toolheads_seen],
             "slot_grams": [[slot, grams] for slot, grams in self.slot_grams],
+            "nozzle_diameter": self.nozzle_diameter,
+            "high_flow_slots": list(self.high_flow_slots),
             "attempts": [{"at": attempt.at, "detail": attempt.detail} for attempt in self.attempts],
         }
 
@@ -285,6 +291,8 @@ def job_from_dict(payload: dict[str, Any]) -> Job:
         slot_grams=tuple(
             (int(slot), float(grams)) for slot, grams in payload.get("slot_grams") or []
         ),
+        nozzle_diameter=float(payload.get("nozzle_diameter") or 0.0),
+        high_flow_slots=tuple(int(slot) for slot in payload.get("high_flow_slots") or []),
         attempts=tuple(
             Attempt(at=float(entry["at"]), detail=str(entry["detail"]))
             for entry in payload.get("attempts", [])

@@ -33,10 +33,12 @@ from print_scheduler.jobs import (
     said_state,
 )
 from print_scheduler.messages import Message, Said
+from print_scheduler.nozzles import mismatches_of
 from print_scheduler.printer import (
     KLIPPER_READY,
     UNCLEARED_BED_STATES,
     DismissRefusedError,
+    FittedNozzle,
     LoadedFilament,
     Printer,
     PrinterSnapshot,
@@ -192,6 +194,7 @@ class ScheduleService:
         self._printer = printer
         self._settings = settings
         self._heartbeat = heartbeat
+        self._when_changed: Callable[[], None] | None = None
         # Asked once, on the first tick, because that is the first moment a clock is handed in
         # and the last moment before anything could be started.
         self._asked_about_the_silence = False
@@ -205,6 +208,13 @@ class ScheduleService:
         self._clock = clock
         self._filament_lock = threading.Lock()
         self._filament_reading: tuple[float, tuple[SpoolLeft, ...]] | None = None
+
+    def tell_of_changes(self, when_changed: Callable[[], None]) -> None:
+        """Call this whenever the schedule changes.
+
+        It is called with the schedule's lock held, so whatever it does has to return at once.
+        """
+        self._when_changed = when_changed
 
     def jobs(self) -> list[Job]:
         with self._lock:
@@ -514,6 +524,8 @@ class ScheduleService:
             toolheads_chosen=_chosen_in(request, plan),
             toolheads_seen=what_was_seen(plan),
             slot_grams=_grams_by_slot(summary),
+            nozzle_diameter=summary.nozzle_diameter,
+            high_flow_slots=_slots_needing_high_flow(summary),
         )
         with self._lock:
             self._remember([*self._jobs, job])
@@ -543,6 +555,8 @@ class ScheduleService:
                 toolheads_chosen=_chosen_in(request, plan),
                 toolheads_seen=what_was_seen(plan),
                 slot_grams=_grams_by_slot(summary),
+                nozzle_diameter=summary.nozzle_diameter,
+                high_flow_slots=_slots_needing_high_flow(summary),
                 filename=request.filename,
                 start_at=request.start_at,
                 # Editing re-asks for the promise about the bed, so it is a new promise,
@@ -599,6 +613,31 @@ class ScheduleService:
                 reading = ()
             self._filament_reading = (now, reading)
             return reading
+
+    def fitted_nozzles(self) -> tuple[FittedNozzle, ...]:
+        """The nozzle on each toolhead, or nothing when the printer cannot be asked."""
+        try:
+            return self._printer.fitted_nozzles()
+        except (OSError, ValueError, KeyError, TypeError):
+            return ()
+
+    def _nozzle_mismatches_for(self, jobs: Sequence[Job]) -> dict[str, list[dict[str, Any]]]:
+        """For each waiting job, the toolheads with another nozzle than it was sliced for.
+
+        Read afresh every time, because changing the nozzle is the way to answer the warning.
+        """
+        waiting = [
+            job for job in jobs
+            if job.state is JobState.SCHEDULED
+            and job.hold not in TOOLHEAD_HOLDS
+            and (job.nozzle_diameter or job.high_flow_slots)
+        ]
+        if not waiting:
+            return {}
+        fitted = self.fitted_nozzles()
+        return {
+            job.job_id: [one.to_dict() for one in mismatches_of(job, fitted)] for job in waiting
+        }
 
     def _shortfalls_for(self, jobs: Sequence[Job]) -> dict[str, list[dict[str, Any]]]:
         """For each waiting job, the toolheads with less left than it needs. Read only if asked."""
@@ -669,16 +708,17 @@ class ScheduleService:
         # down to two rows should tidy the page, not blind the projection.
         setups = measure_setup_times(records, _levelling_by_printer_job(jobs))
         shown = trimmed_to(jobs, self.settled_kept())
-        return {
-            "jobs": payload_for(
-                shown,
-                self._verdicts_in(records),
-                setups,
-                self._proposals_for(shown),
-                self._shortfalls_for(shown),
-            ),
-            "setup": setups.to_dict(),
-        }
+        rendered = payload_for(
+            shown,
+            self._verdicts_in(records),
+            setups,
+            self._proposals_for(shown),
+            self._shortfalls_for(shown),
+        )
+        mismatches = self._nozzle_mismatches_for(shown)
+        for entry in rendered:
+            entry["nozzle_mismatches"] = mismatches.get(entry["job_id"], [])
+        return {"jobs": rendered, "setup": setups.to_dict()}
 
     def _verdicts_in(self, records: Sequence[PrintRecord]) -> dict[str, PrintRecord]:
         found = ((job, verdict_for(job, records)) for job in self.jobs())
@@ -689,8 +729,12 @@ class ScheduleService:
         # for the list never to grow. It only ever drops settled jobs. The cap applied here is
         # the storage one, not the display one: forgetting a job on disk also forgets which
         # levelling choice its print was started with, and that cannot be recovered.
+        before = self._jobs
         self._jobs = trimmed_to(jobs, self.settled_stored())
         self._store.save(self._jobs)
+        # A tick remembers the schedule every time, and nearly always finds it as it was.
+        if self._when_changed is not None and self._jobs != before:
+            self._when_changed()
 
     def _find(self, job_id: str) -> Job:
         for job in self._jobs:
@@ -758,6 +802,10 @@ def _chosen_in(request: JobRequest, plan: ToolPlan) -> tuple[tuple[int, int], ..
 
 def _grams_by_slot(summary: FileSummary) -> tuple[tuple[int, float], ...]:
     return tuple((tool.slot, tool.used_grams) for tool in summary.tools if tool.used_grams > 0)
+
+
+def _slots_needing_high_flow(summary: FileSummary) -> tuple[int, ...]:
+    return tuple(tool.slot for tool in summary.tools if tool.high_flow)
 
 
 def proposal_payload(plan: ToolPlan, short: Sequence[Shortfall] = ()) -> dict[str, Any]:

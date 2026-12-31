@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
+from print_scheduler.messages import ENGLISH, closest_tag, wording
 from print_scheduler.page import render_schedule_page
 from print_scheduler.service import (
     JobRequest,
@@ -268,6 +269,15 @@ def serve_jobs(handler: SchedulerRequestHandler) -> None:
     handler.respond_json(HTTPStatus.OK, handler.schedule().schedule_payload())
 
 
+def serve_wording(handler: SchedulerRequestHandler) -> None:
+    """Every sentence about the schedule in one language, for an interface that shows it itself."""
+    asked = handler.query().get("language", [ENGLISH])[0]
+    language = closest_tag(asked)
+    handler.respond_json(
+        HTTPStatus.OK, {"language": language, "sentences": wording(language)}
+    )
+
+
 def serve_files(handler: SchedulerRequestHandler) -> None:
     rows = handler.schedule().files_on_the_printer()
     handler.respond_json(HTTPStatus.OK, {"files": [row.to_dict() for row in rows]})
@@ -317,6 +327,8 @@ def serve_file_summary(handler: SchedulerRequestHandler) -> None:
         {"toolhead": one.toolhead, "spool_id": one.spool_id, "grams": one.grams}
         for one in schedule.filament_left()
     ]
+    # The nozzle on each toolhead, for the same reason: only the page knows the map.
+    payload["nozzles"] = [one.to_dict() for one in schedule.fitted_nozzles()]
     handler.respond_json(HTTPStatus.OK, payload)
 
 
@@ -420,6 +432,7 @@ GET_ROUTES: dict[str, Route] = {
     "/": serve_schedule_page,
     "/health": serve_health,
     "/jobs": serve_jobs,
+    "/wording": serve_wording,
     "/files": serve_files,
     "/thumbnail": serve_thumbnail,
     "/file": serve_file_summary,

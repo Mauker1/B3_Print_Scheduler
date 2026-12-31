@@ -63,6 +63,22 @@ class LoadedFilament:
 
 
 @dataclass(frozen=True)
+class FittedNozzle:
+    """The nozzle on one toolhead, as the printer has been told it."""
+
+    toolhead: int
+    diameter: float
+    high_flow: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "toolhead": self.toolhead,
+            "diameter": self.diameter,
+            "high_flow": self.high_flow,
+        }
+
+
+@dataclass(frozen=True)
 class SpoolLeft:
     """How much filament is left on the spool in one toolhead, by the reckoning of Spoolman.
 
@@ -144,6 +160,10 @@ class Printer(Protocol):
 
     def loaded_filaments(self) -> tuple[LoadedFilament, ...]:
         """What is in each toolhead. Empty on a printer that does not track it."""
+        ...
+
+    def fitted_nozzles(self) -> tuple[FittedNozzle, ...]:
+        """The nozzle on each toolhead. Empty on a printer that does not say what is fitted."""
         ...
 
     def filament_left(self) -> tuple[SpoolLeft, ...]:

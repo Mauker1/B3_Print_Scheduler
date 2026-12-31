@@ -122,6 +122,12 @@ def test_placing_an_nginx_location_restarts_the_web_server() -> None:
     assert "web" in MANIFEST["install"]["restart"]
 
 
+def test_placing_a_moonraker_component_or_its_config_restarts_moonraker() -> None:
+    placed = {placement["class"] for placement in MANIFEST["install"]["place"]}
+    assert {"moonraker-component", "moonraker-config"} <= placed
+    assert "moonraker" in MANIFEST["install"]["restart"]
+
+
 def test_declaring_a_supervised_service_carries_its_permission() -> None:
     assert "managed-service" in MANIFEST["permissions"]
 
