@@ -270,6 +270,8 @@
   "page.nozzle-does-not-match": "The nozzle does not match",
   "page.one-nozzle-differs": "This file was sliced for a nozzle of {wanted}, and T{toolhead} has {fitted}. The printer will refuse it unless you change the nozzle before it starts.",
   "page.nozzles-differ": "This file was sliced for a nozzle of {wanted}, and these toolheads have another one:",
+  "page.one-nozzle-not-high-flow": "This file needs a high flow nozzle, and T{toolhead} has {fitted}. The printer will refuse it unless you change the nozzle before it starts.",
+  "page.nozzles-not-high-flow": "This file needs high flow nozzles, and these toolheads have another one:",
   "page.nozzle-on-toolhead": "T{toolhead}: {fitted}",
   "page.nozzle-on-toolhead-for-slots": "T{toolhead}: {fitted}, for slot {slots}, which needs high flow",
   "page.nozzles-differ-note": "The printer will refuse it unless you change them before it starts.",

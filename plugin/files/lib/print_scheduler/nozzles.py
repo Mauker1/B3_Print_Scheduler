@@ -67,6 +67,20 @@ def nozzle_mismatches(
 
 
 def mismatches_of(job: Job, fitted: Sequence[FittedNozzle]) -> tuple[NozzleMismatch, ...]:
-    """The same for a waiting job, on the map somebody saw and it is going to start on."""
-    pairs = [(one.slot, one.toolhead) for one in job.toolheads_seen or ()]
-    return nozzle_mismatches(job.nozzle_diameter, job.high_flow_slots, pairs, fitted)
+    """The same for a waiting job, on the map it is going to start on."""
+    return nozzle_mismatches(job.nozzle_diameter, job.high_flow_slots, _pairs_of(job), fitted)
+
+
+def _pairs_of(job: Job) -> list[tuple[int, int]]:
+    """The job's slot to toolhead pairs, by the same reading of its map as `needs_of`.
+
+    A job recorded with nothing to map runs the file's own numbering, slot 0 on T0. Its slots are
+    then the ones it recorded something about. A job with no record at all is waiting for somebody
+    to confirm its map, and until then there is no telling.
+    """
+    if job.toolheads_seen is None:
+        return []
+    if job.toolheads_seen:
+        return [(one.slot, one.toolhead) for one in job.toolheads_seen]
+    slots = {slot for slot, _grams in job.slot_grams} | set(job.high_flow_slots)
+    return [(slot, slot) for slot in sorted(slots)]

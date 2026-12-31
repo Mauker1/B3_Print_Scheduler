@@ -64,6 +64,7 @@ except ModuleNotFoundError:  # pragma: no cover  the message is the point
     )
 from print_scheduler import (  # noqa: E402
     A_LONG_SILENCE_SECONDS,
+    FittedNozzle,
     Heartbeat,
     Job,
     PrintRecord,
@@ -1064,6 +1065,69 @@ def check_the_row_warns_about_it_too(page: Page) -> None:
           "T2 has about 0 g left" in text_of(page, "#pending"), True)
 
 
+def check_the_nozzle(scratch: Path, printer: StandInPrinter) -> None:
+    """The warning about another nozzle, on the form and on a map offered to a held job.
+
+    The white PLA file goes to T2. It asks for 0.6 mm at first, and T2 has 0.4.
+    """
+    print("\nA file sliced for another nozzle")
+    printer.describes = {**printer.describes, "nozzle_diameter_list": [0.6] * 4}
+    printer.nozzles = (FittedNozzle(2, 0.4, high_flow=False),)
+    now = time.time()
+    ScheduleStore(scratch / "jobs.json").save([
+        Job(job_id="from-before", filename=CHINESE_NAME, start_at=now + 7 * 24 * 3600,
+            created_at=now - 3600, bed_acknowledged=True),
+    ])
+    base_url, server, service = serve(scratch, printer)
+    service.tick(time.time())
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            watch_for_complaints(page)
+            page.goto(base_url)
+            check_an_offered_map_names_the_nozzle(page)
+            check_the_form_notices_a_nozzle_change(page, printer)
+            check_high_flow_without_a_size(page, printer)
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def check_an_offered_map_names_the_nozzle(page: Page) -> None:
+    row = f'{EITHER_LIST} .job:has-text("{CHINESE_NAME}")'
+    page.wait_for_selector(f"{row} .warn button", timeout=PATIENCE_MILLISECONDS)
+    check("a map offered to a held job warns about its nozzle",
+          "T2 has a nozzle of 0.4 mm" in text_of(page, row), True)
+
+
+def check_the_form_notices_a_nozzle_change(page: Page, printer: StandInPrinter) -> None:
+    pick_the_file(page, BENCHY)
+    page.wait_for_selector("#file-facts select", timeout=PATIENCE_MILLISECONDS)
+    page.fill("#start-at", A_TIME_WELL_IN_THE_FUTURE)
+    check("the form says which nozzle the file wants",
+          "sliced for a nozzle of 0.6 mm, and T2 has 0.4 mm" in text_of(page, "#file-facts"), True)
+    printer.nozzles = (FittedNozzle(2, 0.6, high_flow=False),)
+    # What the page does on its own every few seconds, without the wait.
+    page.evaluate("refreshFittedNozzles()")
+    page.wait_for_selector("#file-facts .mark.is-ok", timeout=PATIENCE_MILLISECONDS)
+    check("changing the nozzle takes the warning away",
+          "sliced for a nozzle" in text_of(page, "#file-facts"), False)
+    check("and leaves the time on the form alone",
+          page.input_value("#start-at"), A_TIME_WELL_IN_THE_FUTURE)
+
+
+def check_high_flow_without_a_size(page: Page, printer: StandInPrinter) -> None:
+    printer.describes = {
+        **WHITE_PLA_METADATA, "filament_volume_type": "high_flow,standard,standard,standard",
+    }
+    pick_the_file(page, CHINESE_NAME)
+    page.wait_for_selector("#file-facts:has-text('high flow')", timeout=PATIENCE_MILLISECONDS)
+    check("a file that gives no size is not said to want the fitted one",
+          "This file needs a high flow nozzle, and T2 has 0.6 mm, not high flow"
+          in text_of(page, "#file-facts"), True)
+
+
 # A phone held upright, which is where the longest strings have the least room. Portuguese runs
 # 15 to 30 percent longer than English, so the point of this size is not the words but whether
 # anything spills off the side once they are longer.
@@ -1208,16 +1272,16 @@ def main() -> int:
         check_what_a_long_silence_looks_like(Path(scratch), printer)
     with tempfile.TemporaryDirectory() as scratch:
         check_a_setting_the_plugin_cannot_use(Path(scratch), printer)
-    with tempfile.TemporaryDirectory() as scratch:
-        check_the_page_in_another_language(Path(scratch), a_printer_with_a_white_pla_file())
-    with tempfile.TemporaryDirectory() as scratch:
-        check_dismissing_a_finished_print(Path(scratch), a_printer_with_a_white_pla_file())
-    with tempfile.TemporaryDirectory() as scratch:
-        check_a_job_waiting_for_the_bed(Path(scratch), a_printer_with_a_white_pla_file())
-    with tempfile.TemporaryDirectory() as scratch:
-        check_jobs_waiting_on_their_toolheads(Path(scratch), a_printer_with_a_white_pla_file())
-    with tempfile.TemporaryDirectory() as scratch:
-        check_a_spool_running_low(Path(scratch), a_printer_with_a_white_pla_file())
+    for check_one_scenario in (
+        check_the_page_in_another_language,
+        check_dismissing_a_finished_print,
+        check_a_job_waiting_for_the_bed,
+        check_jobs_waiting_on_their_toolheads,
+        check_the_nozzle,
+        check_a_spool_running_low,
+    ):
+        with tempfile.TemporaryDirectory() as scratch:
+            check_one_scenario(Path(scratch), a_printer_with_a_white_pla_file())
     return report()
 
 

@@ -960,23 +960,28 @@ function describeFitted(one) {
     : describeNozzle(one.diameter, one.high_flow);
 }
 
+function oneNozzleDiffers(summary, one, everySlot) {
+  var values = { toolhead: one.toolhead, fitted: describeFitted(one) };
+  if (!summary.nozzle_diameter) { return t("page.one-nozzle-not-high-flow", values); }
+  values.wanted = describeNozzle(summary.nozzle_diameter,
+                                 everySlot || one.slots_needing_high_flow.length > 0);
+  return t("page.one-nozzle-differs", values);
+}
+
 function nozzleWarning(summary) {
   var differing = aMapApplies(summary) ? nozzlesThatDiffer(summary) : [];
   if (!differing.length) { return null; }
   var everySlot = summary.tools.every(function (tool) { return tool.high_flow; });
   var warning = element("div", "warn");
   if (differing.length === 1) {
-    var one = differing[0];
-    warning.appendChild(element("p", null, t("page.one-nozzle-differs", {
-      wanted: describeNozzle(summary.nozzle_diameter || one.diameter,
-                             everySlot || one.slots_needing_high_flow.length > 0),
-      toolhead: one.toolhead, fitted: describeFitted(one)
-    })));
+    warning.appendChild(element("p", null, oneNozzleDiffers(summary, differing[0], everySlot)));
     return warning;
   }
-  warning.appendChild(element("p", null, t("page.nozzles-differ", {
-    wanted: describeNozzle(summary.nozzle_diameter || differing[0].diameter, everySlot)
-  })));
+  // A file can say that it needs high flow without saying a size. The size is then not named,
+  // because the only one at hand is the fitted nozzle's, and that is not what the file wants.
+  warning.appendChild(element("p", null, summary.nozzle_diameter
+    ? t("page.nozzles-differ", { wanted: describeNozzle(summary.nozzle_diameter, everySlot) })
+    : t("page.nozzles-not-high-flow")));
   var list = element("ul");
   differing.forEach(function (one) {
     var values = { toolhead: one.toolhead, fitted: describeFitted(one),
@@ -1010,6 +1015,7 @@ function jobNozzle(job) {
                                             : t("page.job-nozzle", values);
 }
 
+// For a waiting job, and for a map offered to a held one: both carry the service's own answer.
 function jobNozzleWarning(job) {
   var differing = job.nozzle_mismatches || [];
   if (!differing.length) { return ""; }
@@ -1534,6 +1540,8 @@ function heldForTheToolheads(job) {
     // Before the button, so a map onto a nearly empty spool is not accepted unseen.
     var short = filamentWarning(offered.filament_short, true);
     if (short) { held.appendChild(short); }
+    var otherNozzle = jobNozzleWarning(offered);
+    if (otherNozzle) { held.appendChild(element("p", null, otherNozzle)); }
     var late = job.start_at <= Date.now() / 1000;
     var label;
     if (changed) { label = late ? t("page.use-this-map-start-now") : t("page.use-this-map"); }
@@ -2191,6 +2199,23 @@ function loadSummary(filename) {
   });
 }
 
+// Changing the nozzle is the way to answer the form's warning, so what is fitted is asked again
+// while a file is chosen. Only that is taken from the answer, and only a change is drawn, so the
+// map and everything else on the form stay as they are.
+function refreshFittedNozzles() {
+  var summary = state.summary;
+  if (!summary || !(summary.nozzles || []).length) { return; }
+  api("./file?filename=" + encodeURIComponent(state.chosen)).then(function (payload) {
+    var asBefore = JSON.stringify(payload.nozzles) === JSON.stringify(summary.nozzles);
+    // An empty answer is a printer that could not say just now, not one without nozzles.
+    if (state.summary !== summary || asBefore || !payload.nozzles.length) { return; }
+    summary.nozzles = payload.nozzles;
+    renderFileFacts();
+  }).catch(function () {
+    // The next poll asks again, and the warning on screen was true a moment ago.
+  });
+}
+
 // showPicker throws when the browser decides the call was not user activated, and it is absent
 // on anything older, so both are handled rather than left to become a console error.
 document.getElementById("pick-time").addEventListener("click", function () {
@@ -2292,9 +2317,13 @@ loadPrinter();
 loadFiles();
 loadJobs();
 // Only the lists and the printer line are redrawn, never the form, so a refresh cannot swallow
-// what someone is halfway through typing.
+// what someone is halfway through typing. The one exception is the chosen file's toolheads, when
+// a nozzle was changed: nothing is typed there.
 setInterval(function () { loadPrinter(); loadJobs(); renderQuickPicks(); },
             REFRESH_MILLISECONDS);
+setInterval(function () {
+  if (document.visibilityState === "visible") { refreshFittedNozzles(); }
+}, REFRESH_MILLISECONDS);
 // Slower than the other two, because a directory read costs the printer more than a status
 // query, and skipped entirely while the tab is hidden: a page left open all day should not ask
 // a printer to walk its gcode directory four times a minute for nobody to look at.
