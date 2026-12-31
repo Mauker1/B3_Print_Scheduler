@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Mauker and the Bespok3d contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Changing the nginx site safely: write, `nginx -t`, and put it back if nginx says no.
+"""Changing the nginx site safely: write, `nginx -t`, reload, and put it back if nginx says no.
 
 The web interface goes through this nginx, so a site nginx refuses must never be left behind.
 """
@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 
 from nginx_site import moonraker_site, with_include, without_include
 from refusal import InstallRefusedError
-from system_commands import CommandRunner, require_success
+from system_commands import CommandRunner
 
 
 def add_include(root: Path, location_file: PurePosixPath, runner: CommandRunner) -> None:
@@ -30,10 +30,15 @@ def change_site(root: Path, runner: CommandRunner, change: Callable[[str], str])
     if text_after == text_before:
         return
     site.write_text(text_after, encoding="utf-8")
-    tested = runner.run(["nginx", "-t"])
-    if not tested.succeeded:
-        site.write_text(text_before, encoding="utf-8")
-        raise InstallRefusedError(
-            f"nginx refused the changed site, so the change was undone:\n{tested.output.strip()}"
-        )
-    require_success(runner.run(["nginx", "-s", "reload"]), "nginx did not reload")
+    # Put back after a failed reload too: nginx still runs on the old text then, and running this
+    # again has to find something to change, or it would never reload.
+    for command, what_failed in (
+        (["nginx", "-t"], "nginx refused the changed site"),
+        (["nginx", "-s", "reload"], "nginx did not reload"),
+    ):
+        outcome = runner.run(command)
+        if not outcome.succeeded:
+            site.write_text(text_before, encoding="utf-8")
+            raise InstallRefusedError(
+                f"{what_failed}, so the change was undone:\n{outcome.output.strip()}"
+            )

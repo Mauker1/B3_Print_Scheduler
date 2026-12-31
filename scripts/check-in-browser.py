@@ -1089,6 +1089,7 @@ def check_the_nozzle(scratch: Path, printer: StandInPrinter) -> None:
             check_an_offered_map_names_the_nozzle(page)
             check_the_form_notices_a_nozzle_change(page, printer)
             check_high_flow_without_a_size(page, printer)
+            check_a_printer_that_could_not_say_at_first(page, printer)
             browser.close()
     finally:
         server.shutdown()
@@ -1117,12 +1118,26 @@ def check_the_form_notices_a_nozzle_change(page: Page, printer: StandInPrinter) 
           page.input_value("#start-at"), A_TIME_WELL_IN_THE_FUTURE)
 
 
+def check_a_printer_that_could_not_say_at_first(page: Page, printer: StandInPrinter) -> None:
+    fitted, printer.nozzles = printer.nozzles, ()
+    pick_the_file(page, BENCHY)
+    page.wait_for_selector("#file-facts select", timeout=PATIENCE_MILLISECONDS)
+    page.wait_for_selector("#file-facts .mark", state="detached", timeout=PATIENCE_MILLISECONDS)
+    printer.nozzles = fitted
+    page.evaluate("refreshFittedNozzles()")
+    page.wait_for_selector("#file-facts .mark.is-bad", timeout=PATIENCE_MILLISECONDS)
+    check("nozzles the printer could not name at first are compared once it can",
+          "This file needs a high flow nozzle" in text_of(page, "#file-facts"), True)
+
+
 def check_high_flow_without_a_size(page: Page, printer: StandInPrinter) -> None:
     printer.describes = {
         **WHITE_PLA_METADATA, "filament_volume_type": "high_flow,standard,standard,standard",
     }
     pick_the_file(page, CHINESE_NAME)
     page.wait_for_selector("#file-facts:has-text('high flow')", timeout=PATIENCE_MILLISECONDS)
+    check("and the toolhead is marked all the same",
+          page.locator("#file-facts .mark.is-bad").count(), 1)
     check("a file that gives no size is not said to want the fitted one",
           "This file needs a high flow nozzle, and T2 has 0.6 mm, not high flow"
           in text_of(page, "#file-facts"), True)

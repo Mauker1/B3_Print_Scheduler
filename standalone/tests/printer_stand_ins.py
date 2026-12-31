@@ -33,6 +33,7 @@ U1_CONF = "/home/lava/printer_data/config/moonraker.conf"
 U1_FIRMWARE_CONF = "/home/lava/origin_printer_data/config/moonraker.conf"
 U1_MOONRAKER = "/home/lava/moonraker"
 STATE_COMMAND = f"curl -s --max-time 5 {STATE_QUERY}"
+HEALTH_COMMAND = "curl -s -f --max-time 2 http://127.0.0.1:8095/health"
 INFO_COMMAND = f"curl -s --max-time 5 {INFO_QUERY}"
 
 MOONRAKER_CONF = "[server]\nhost: 0.0.0.0\n\n[authorization]\ntrusted_clients:\n    127.0.0.0/8\n"
@@ -86,14 +87,10 @@ class RecordingRunner:
 
     answers: dict[str, CommandOutcome] = field(default_factory=idle_printer)
     commands: list[str] = field(default_factory=list)
-    # Answers given one after the other, before the lasting one above.
-    in_turn: dict[str, list[CommandOutcome]] = field(default_factory=dict)
 
     def run(self, command: Sequence[str]) -> CommandOutcome:
         command_line = " ".join(command)
         self.commands.append(command_line)
-        if self.in_turn.get(command_line):
-            return self.in_turn[command_line].pop(0)
         return self.answers.get(command_line, CommandOutcome(0, ""))
 
 

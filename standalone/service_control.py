@@ -4,13 +4,18 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
+from typing import Any
 
 from install_layout import SERVICE_NAME, SNAPMAKER_U1, InstallLayout, on_disk
+from refusal import InstallRefusedError
 from system_commands import CommandRunner, require_success
 
 U1_BOOT_FILE_MODE = 0o755
 UNIT_FILE_MODE = 0o644
+SECONDS_BETWEEN_LOOKS = 1.0
+LOOKS_AFTER_A_START = 20
 
 
 def install_boot_file(root: Path, layout: InstallLayout, text: str, runner: CommandRunner) -> None:
@@ -32,6 +37,22 @@ def start_service(layout: InstallLayout, runner: CommandRunner) -> None:
     else:
         outcome = runner.run(["systemctl", "restart", SERVICE_NAME])
     require_success(outcome, "The service did not start")
+
+
+def require_an_answer(
+    manifest: dict[str, Any], layout: InstallLayout, runner: CommandRunner
+) -> None:
+    """A service that was started and ended at once is not a running one, so it is asked."""
+    port = manifest["install"]["service"][0]["ports"][0]
+    question = ["curl", "-s", "-f", "--max-time", "2", f"http://127.0.0.1:{port}/health"]
+    for _look in range(LOOKS_AFTER_A_START):
+        if runner.run(question).succeeded:
+            return
+        time.sleep(SECONDS_BETWEEN_LOOKS)
+    raise InstallRefusedError(
+        f"The scheduler was started and does not answer on port {port}, so nothing scheduled "
+        f"would start. Its log says why: {layout.log_file}. Run this again once that is settled."
+    )
 
 
 def stop_service(root: Path, layout: InstallLayout, runner: CommandRunner) -> None:

@@ -54,9 +54,14 @@ def require_apiserver_upstream(root: Path) -> None:
 
 
 def with_include(site_text: str, location_file: PurePosixPath) -> str:
-    """The site with our include line added at the end of its server block, once."""
-    if INCLUDE_MARK in site_text:
+    """The site with our include line at the end of its server block, once.
+
+    A line of ours that names another folder goes: nginx would not start again once that is gone.
+    """
+    include_line = f"    include {nginx_word(location_file)};  {INCLUDE_MARK}\n"
+    if include_line in site_text:
         return site_text
+    site_text = without_include(site_text)
     code = NGINX_COMMENT.sub(lambda comment: " " * len(comment.group()), site_text)
     server_blocks = list(SERVER_BLOCK.finditer(code))
     if len(server_blocks) != 1:
@@ -66,8 +71,13 @@ def with_include(site_text: str, location_file: PurePosixPath) -> str:
         )
     closing = closing_brace(code, server_blocks[0].end() - 1)
     line_start = site_text.rfind("\n", 0, closing) + 1
-    include_line = f"    include {location_file};  {INCLUDE_MARK}\n"
     return site_text[:line_start] + include_line + site_text[line_start:]
+
+
+def nginx_word(path: PurePosixPath) -> str:
+    """A path as one word of nginx's configuration, spaces and all."""
+    escaped = str(path).replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def without_include(site_text: str) -> str:

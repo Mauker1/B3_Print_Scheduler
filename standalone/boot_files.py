@@ -20,20 +20,36 @@ KLIPPER_HOST_UNIT_TEMPLATE = TEMPLATES / "klipper-host.service"
 # /run is a tmpfs on the U1 (measured, 2026-11-27), so a stale pid file cannot outlive a reboot.
 U1_PID_FILE = f"/run/{SERVICE_NAME}.pid"
 TEMPLATE_MARK = "@@"
+QUOTED_BY_SYSTEMD = "\\\"';"
 
 
 def boot_file_text(layout: InstallLayout, service_words: list[str]) -> str:
-    command_line = shlex.join(service_words)
     if layout.printer_kind == SNAPMAKER_U1:
         return u1_boot_script_text(U1_PID_FILE, str(layout.log_file), service_words)
     return filled_template(
         KLIPPER_HOST_UNIT_TEMPLATE,
         {
             "SERVICE_OWNER": layout.service_owner,
-            "SERVICE_COMMAND": command_line,
-            "LOG_FILE": str(layout.log_file),
+            "SERVICE_COMMAND": " ".join(systemd_word(word) for word in service_words),
+            "LOG_FILE": without_specifiers(str(layout.log_file)),
         },
     )
+
+
+def systemd_word(word: str) -> str:
+    """One word of an `ExecStart` line, for systemd's own reading of it, which is not a shell's.
+
+    It replaces `%n` and the like, and `$NAME`, inside quotes too, so each sign is doubled.
+    """
+    literal = without_specifiers(word).replace("$", "$$")
+    if not any(sign.isspace() or sign in QUOTED_BY_SYSTEMD for sign in literal):
+        return literal
+    escaped = literal.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def without_specifiers(text: str) -> str:
+    return text.replace("%", "%%")
 
 
 def u1_boot_script_text(pid_file: str, log_file: str, service_words: list[str]) -> str:

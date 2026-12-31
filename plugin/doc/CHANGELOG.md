@@ -17,7 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   waiting job says so before you accept it, a job scheduled while the printer could not say what was
   loaded is checked too, and the form notices when you change the nozzle while a file is chosen.
 - **The nozzle warning no longer names a size the file does not give.** A file can ask for high flow
-  without saying a size, and the page then named the fitted nozzle's.
+  without saying a size, and the page then named the fitted nozzle's. The mark beside the toolhead,
+  which was missing for such a file, is there now.
 - **Fluidd and other clients of Moonraker are told of a change more reliably.** An announcement that
   does not get through is tried again, and so is one that was held back because saving the schedule
   failed. Before, such a client showed the old schedule until the next change.

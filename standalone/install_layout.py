@@ -126,9 +126,13 @@ def detect_layout(root: Path, runner: CommandRunner, source_root: Path) -> Insta
             "installer does not know where Moonraker keeps its files."
         )
     layout = klipper_host_layout(klipper_user, home, moonraker_folder(home, runner))
-    if not (source_root / ".git").exists():
-        return layout
-    return replace(layout, code_dir=on_printer(root, source_root), from_git_clone=True)
+    if is_git_clone(source_root):
+        layout = replace(layout, code_dir=on_printer(root, source_root))
+    return replace(layout, from_git_clone=is_git_clone(on_disk(root, layout.code_dir)))
+
+
+def is_git_clone(folder: Path) -> bool:
+    return (folder / ".git").exists()
 
 
 def klipper_service_user(runner: CommandRunner) -> str:
@@ -161,6 +165,18 @@ def home_of(user: str, runner: CommandRunner) -> PurePosixPath:
     if outcome.succeeded and len(fields) > PASSWD_HOME_FIELD and fields[PASSWD_HOME_FIELD]:
         return PurePosixPath(fields[PASSWD_HOME_FIELD])
     raise InstallRefusedError(f"The home folder of {user}, who runs Klipper, could not be read.")
+
+
+def refuse_over_a_clone(root: Path, layout: InstallLayout, source_root: Path) -> None:
+    """A tarball never replaces the files of a git clone, which may hold somebody's own changes."""
+    code_dir = on_disk(root, layout.code_dir)
+    if not is_git_clone(code_dir) or code_dir.resolve() == source_root.resolve():
+        return
+    raise InstallRefusedError(
+        f"There is a git clone in {layout.code_dir}, and installing from here would replace its "
+        f"files. Run its own installer, {layout.code_dir}/standalone/install.py, or rename that "
+        "folder first. Nothing was changed."
+    )
 
 
 def refuse_beside_bespok3d(root: Path) -> None:

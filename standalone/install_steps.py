@@ -4,9 +4,11 @@
 
 Everything that can refuse without changing anything runs first. Then the order keeps the printer
 whole if a step fails: the code before the web line, the web line (tested by nginx and undone if
-refused) before the boot file, the service started, and Moonraker last, because its restart is the
-one step that takes the web interface away for a moment. If Moonraker does not come back with the
-component, its files are put back as they were and it is restarted once more.
+refused) before the boot file, the service started and heard from, and Moonraker last, because its
+restart is the one step that takes the web interface away for a moment. If Moonraker does not come
+back with the component, the scheduler's part is taken out of it and it is restarted once more. That
+is so for a later install as well: the code is the new one by then, so there is no older part to go
+back to, and a Moonraker that works matters more than a schedule inside it.
 
 Running it again updates the code and keeps the schedule and the settings; on a U1 after a firmware
 update it is also the repair.
@@ -28,6 +30,7 @@ from install_layout import (
     detect_layout,
     on_disk,
     refuse_beside_bespok3d,
+    refuse_over_a_clone,
 )
 from moonraker_files import (
     CONFIG_FILE_NAME,
@@ -46,7 +49,12 @@ from service_command import (
     refuse_an_old_python,
     service_command,
 )
-from service_control import install_boot_file, start_service, stop_service
+from service_control import (
+    install_boot_file,
+    require_an_answer,
+    start_service,
+    stop_service,
+)
 from settings_file import write_default_settings
 from system_commands import CommandRunner, require_success
 from write_layer import turn_write_layer_on, write_layer_is_on
@@ -70,6 +78,7 @@ def install(request: InstallRequest) -> None:
     manifest = read_manifest(request.source_root / MANIFEST)
     service_words = service_command(manifest, layout)
     refuse_an_old_python(service_words, runner)
+    refuse_over_a_clone(root, layout, request.source_root)
     refuse_what_cannot_work(root, layout, runner)
     open_write_layer(request, layout)
     stop_service(root, layout, runner)
@@ -83,6 +92,7 @@ def install(request: InstallRequest) -> None:
     if layout.moonraker_services_file is not None:
         add_service_name(on_disk(root, layout.moonraker_services_file), SERVICE_NAME)
     start_service(layout, runner)
+    require_an_answer(manifest, layout, runner)
     settle_moonraker(request, layout)
     request.report(
         f"Print Scheduler {plugin_version(manifest)} is installed and running. Its page is "
@@ -141,14 +151,24 @@ def settle_moonraker(request: InstallRequest, layout: InstallLayout) -> None:
     join_moonraker(request.root, layout)
     give_to_owner(request.runner, layout, [str(layout.config_dir / CONFIG_FILE_NAME)])
     request.report("Moonraker is restarting to load the scheduler's component.")
-    restart_moonraker(layout, request.runner)
-    problem = component_problem(request.runner)
+    problem = restart_problem(layout, request.runner) or component_problem(request.runner)
     if problem is None:
         return
     leave_moonraker(request.root, layout)
-    restart_moonraker(layout, request.runner)
+    second_problem = restart_problem(layout, request.runner)
+    afterwards = "it was restarted" if second_problem is None else "it has to be restarted by hand"
     raise InstallRefusedError(
-        f"{problem}, so Moonraker's files were put back as they were and it was restarted. The "
-        "scheduler and its own page are installed and work; what is missing is the schedule "
-        "inside Moonraker, which a card in Fluidd or Mainsail needs."
+        f"{problem}, so the scheduler's part was taken out of Moonraker again, and {afterwards}. "
+        "The scheduler and its own page are installed and work; what is missing is the schedule "
+        "inside Moonraker, which a card in Fluidd or Mainsail needs. Running the installer again "
+        "tries it once more."
     )
+
+
+def restart_problem(layout: InstallLayout, runner: CommandRunner) -> str | None:
+    """Restarts Moonraker. What went wrong, in the words of the command, or None."""
+    try:
+        restart_moonraker(layout, runner)
+    except InstallRefusedError as refusal:
+        return str(refusal)
+    return None

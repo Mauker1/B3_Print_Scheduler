@@ -12,6 +12,7 @@ import pytest
 from printer_stand_ins import (
     ASVC,
     EXCLUDE,
+    HEALTH_COMMAND,
     HOST_CONF,
     HOST_HOME,
     HOST_MOONRAKER,
@@ -89,9 +90,10 @@ def test_moonraker_gets_the_component_its_section_and_one_line(host_run: Printer
 def test_moonraker_is_restarted_last_and_then_asked(host_run: PrinterRun) -> None:
     host_run.install()
 
-    after_the_service = host_run.runner.commands[-4:]
+    after_the_service = host_run.runner.commands[-5:]
     assert after_the_service == [
         "systemctl restart print-scheduler",
+        HEALTH_COMMAND,
         f"chown -R {HOST_USER}: {SECTION}",
         "systemctl restart moonraker",
         INFO_COMMAND,
@@ -200,12 +202,12 @@ def test_somebody_elses_component_is_not_replaced(host_run: PrinterRun) -> None:
     ],
     ids=["never comes back", "starts without it", "could not load it"],
 )
-def test_moonrakers_files_are_put_back_when_the_component_is_not_there(
+def test_the_scheduler_leaves_moonraker_when_the_component_is_not_there(
     host_run: PrinterRun, answer: CommandOutcome
 ) -> None:
     host_run.runner.answers[INFO_COMMAND] = answer
 
-    with pytest.raises(InstallRefusedError, match="put back"):
+    with pytest.raises(InstallRefusedError, match="taken out of Moonraker"):
         host_run.install()
 
     assert host_run.text(HOST_CONF) == MOONRAKER_CONF
@@ -215,13 +217,106 @@ def test_moonrakers_files_are_put_back_when_the_component_is_not_there(
     assert host_run.runner.commands[-1] == "systemctl restart moonraker"
 
 
-def test_the_old_moonraker_answering_first_is_not_a_failure(host_run: PrinterRun) -> None:
-    old_then_new = [moonraker_has("file_manager")] * 3 + [moonraker_has("scheduled_prints")]
-    host_run.runner.in_turn[INFO_COMMAND] = old_then_new
+def test_a_moonraker_that_cannot_be_restarted_is_left_without_the_scheduler(
+    host_run: PrinterRun,
+) -> None:
+    host_run.runner.answers["systemctl restart moonraker"] = CommandOutcome(1, "Job failed")
 
+    with pytest.raises(InstallRefusedError, match="Job failed") as refusal:
+        host_run.install()
+
+    assert "restarted by hand" in str(refusal.value)
+    assert host_run.text(HOST_CONF) == MOONRAKER_CONF
+    assert not host_run.file(COMPONENT).is_symlink()
+    assert host_run.runner.commands.count("systemctl restart moonraker") == 2
+
+
+def test_a_service_that_ends_at_once_is_not_called_running(host_run: PrinterRun) -> None:
+    host_run.runner.answers[HEALTH_COMMAND] = CommandOutcome(7, "")
+
+    with pytest.raises(InstallRefusedError, match="does not answer on port 8095"):
+        host_run.install()
+
+    assert host_run.text(HOST_CONF) == MOONRAKER_CONF
+    assert "systemctl restart moonraker" not in host_run.runner.commands
+
+
+def test_a_tarball_never_replaces_the_files_of_a_clone(
+    clone_run: PrinterRun, tmp_path: Path
+) -> None:
+    edited = write_file(clone_run.root, f"{CODE}/plugin/files/notes.txt", "not committed yet")
+    clone_run.source_root = unpacked_tarball(tmp_path / "download")
+
+    with pytest.raises(InstallRefusedError, match="git clone"):
+        clone_run.install()
+
+    assert edited.read_text() == "not committed yet"
+    assert_untouched(clone_run)
+
+
+def test_uninstalling_from_a_tarball_leaves_a_clone_too(
+    clone_run: PrinterRun, tmp_path: Path
+) -> None:
+    clone_run.install()
+    clone_run.source_root = unpacked_tarball(tmp_path / "download")
+    clone_run.uninstall()
+
+    assert clone_run.file(f"{CODE}/plugin/manifest.json").is_file()
+    assert not clone_run.file(UNIT).exists()
+
+
+def test_a_clone_that_moved_is_followed_everywhere(clone_run: PrinterRun) -> None:
+    clone_run.install()
+    moved = clone_run.file(f"{HOST_HOME}/3D Printing")
+    moved.mkdir()
+    clone_run.source_root = clone_run.source_root.rename(moved / "100%n $HOME")
+
+    clone_run.install()
+
+    new_code = f"{HOST_HOME}/3D Printing/100%n $HOME"
+    site = clone_run.text(SITE)
+    assert site.count(INCLUDE_MARK) == 1
+    assert f'include "{new_code}/plugin/files/etc/nginx/locations/print-scheduler.conf";' in site
+    assert os.readlink(clone_run.file(COMPONENT)).startswith(new_code)
+    assert f"path: {new_code}\n" in clone_run.text(SECTION)
+    # systemd replaces %n and $HOME inside quotes too, unless each sign is doubled.
+    escaped = f"{HOST_HOME}/3D Printing/100%%n $$HOME"
+    assert f'-u "{escaped}/plugin/files/bin/print-scheduler.py"' in clone_run.text(UNIT)
+    assert CODE + "/" not in site + clone_run.text(UNIT) + clone_run.text(SECTION)
+
+
+@pytest.mark.parametrize("failing", ["nginx -t", "nginx -s reload"])
+def test_a_change_nginx_does_not_take_is_undone_and_can_be_tried_again(
+    host_run: PrinterRun, failing: str
+) -> None:
+    host_run.runner.answers[failing] = CommandOutcome(1, "nginx says no")
+    with pytest.raises(InstallRefusedError, match="nginx says no"):
+        host_run.install()
+    assert host_run.text(SITE) == MOONRAKER_SITE
+
+    del host_run.runner.answers[failing]
+    host_run.runner.commands.clear()
     host_run.install()
 
-    assert INCLUDE_LINE in host_run.text(HOST_CONF)
+    assert "nginx -s reload" in host_run.runner.commands
+    assert INCLUDE_MARK in host_run.text(SITE)
+
+
+@pytest.mark.parametrize("failing", ["nginx -t", "systemctl restart moonraker"])
+def test_an_uninstall_that_stopped_halfway_can_be_run_again(
+    clone_run: PrinterRun, failing: str
+) -> None:
+    clone_run.install()
+    clone_run.runner.answers[failing] = CommandOutcome(1, "no")
+    with pytest.raises(InstallRefusedError):
+        clone_run.uninstall()
+
+    del clone_run.runner.answers[failing]
+    clone_run.runner.commands.clear()
+    clone_run.uninstall()
+
+    assert_untouched(clone_run)
+    assert "systemctl restart moonraker" in clone_run.runner.commands
 
 
 def test_the_uninstall_leaves_every_shared_file_as_it_was(host_run: PrinterRun) -> None:

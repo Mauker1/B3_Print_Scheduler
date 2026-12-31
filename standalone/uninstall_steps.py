@@ -4,6 +4,9 @@
 
 On a U1 it leaves the write layer on and the Wi-Fi link in place: other things may rely on them by
 then. A git clone is the person's own folder and is never deleted.
+
+The boot file goes after everything it shares the printer with. It is what says that the scheduler
+is installed, so an uninstall that stops halfway can be run again and does the rest.
 """
 
 from __future__ import annotations
@@ -46,13 +49,13 @@ def uninstall(request: UninstallRequest) -> None:
             "after the print."
         )
     stop_service(root, layout, runner)
-    remove_boot_file(root, layout, runner)
-    remove_boot_hook(root, layout)
     remove_include(root, runner)
     if layout.moonraker_services_file is not None:
         remove_service_name(on_disk(root, layout.moonraker_services_file), SERVICE_NAME)
-    if leave_moonraker(root, layout):
-        restart_moonraker(layout, runner)
+    leave_moonraker(root, layout)
+    restart_moonraker(layout, runner)
+    remove_boot_hook(root, layout)
+    remove_boot_file(root, layout, runner)
     settle_code(request, layout)
     settle_data(request, layout)
     request.report("Print Scheduler is uninstalled. Nothing scheduled will start.")

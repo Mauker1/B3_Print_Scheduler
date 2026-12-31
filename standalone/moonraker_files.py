@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
-from install_layout import InstallLayout, followed, on_disk
+from install_layout import SNAPMAKER_U1, InstallLayout, followed, on_disk
 from refusal import InstallRefusedError
 
 COMPONENT_FILE_NAME = "scheduled_prints.py"
@@ -87,17 +87,15 @@ def join_moonraker(root: Path, layout: InstallLayout) -> None:
         rewrite(config, with_include_line)
 
 
-def leave_moonraker(root: Path, layout: InstallLayout) -> bool:
-    """Everything `join_moonraker` added, taken out. False when there was nothing."""
-    changes = [rewrite(config, without_include_line) for config in moonraker_configs(root, layout)]
+def leave_moonraker(root: Path, layout: InstallLayout) -> None:
+    """Everything `join_moonraker` added, taken out. What is not there is left at that."""
+    for config in moonraker_configs(root, layout):
+        rewrite(config, without_include_line)
     rewrite(git_exclude(root, layout), without_exclude)
-    section = section_file(root, layout)
+    section_file(root, layout).unlink(missing_ok=True)
     link = component_link(root, layout)
-    found = any(changes) or section.exists() or link.is_symlink()
-    section.unlink(missing_ok=True)
     if link.is_symlink():
         link.unlink()
-    return found
 
 
 def section_file(root: Path, layout: InstallLayout) -> Path:
@@ -106,7 +104,8 @@ def section_file(root: Path, layout: InstallLayout) -> Path:
 
 def section_text(root: Path, layout: InstallLayout) -> str:
     text = on_disk(root, layout.plugin_dir / CONFIG_SOURCE).read_text(encoding="utf-8")
-    if not layout.from_git_clone:
+    # A U1 has no git to update a clone with.
+    if not layout.from_git_clone or layout.printer_kind == SNAPMAKER_U1:
         return text
     return text + UPDATE_SECTION.format(code_dir=layout.code_dir)
 

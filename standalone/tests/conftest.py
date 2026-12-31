@@ -21,5 +21,6 @@ if str(STANDALONE_DIR) not in sys.path:
 
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A Moonraker that never comes back is asked as often as ever, without the pauses."""
+    """What never comes back is asked as often as ever, without the pauses."""
     monkeypatch.setattr("moonraker_requests.SECONDS_BETWEEN_LOOKS", 0.0)
+    monkeypatch.setattr("service_control.SECONDS_BETWEEN_LOOKS", 0.0)

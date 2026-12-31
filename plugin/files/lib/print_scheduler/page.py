@@ -999,7 +999,7 @@ function nozzleWarning(summary) {
 // that does not say what is fitted.
 function nozzleMark(tool) {
   var nozzle = nozzleOn(toolheadFor(tool.slot));
-  if (!nozzle || !state.summary.nozzle_diameter) { return null; }
+  if (!nozzle || !(state.summary.nozzle_diameter || tool.high_flow)) { return null; }
   var suits = nozzleSuits(tool, nozzle);
   var mark = element("span", suits ? "mark is-ok" : "mark is-bad", suits ? "\u2713" : "!");
   mark.setAttribute("role", "img");
@@ -2202,9 +2202,18 @@ function loadSummary(filename) {
 // Changing the nozzle is the way to answer the form's warning, so what is fitted is asked again
 // while a file is chosen. Only that is taken from the answer, and only a change is drawn, so the
 // map and everything else on the form stay as they are.
+//
+// No nozzles at all is either a printer that does not report them or one that could not answer
+// just then. The second is over soon, so that is asked a few times and then left alone.
+var ASKS_WITHOUT_AN_ANSWER = 6;
+
 function refreshFittedNozzles() {
   var summary = state.summary;
-  if (!summary || !(summary.nozzles || []).length) { return; }
+  if (!summary) { return; }
+  if (!summary.nozzles.length) {
+    summary.asks_without_an_answer = (summary.asks_without_an_answer || 0) + 1;
+    if (summary.asks_without_an_answer > ASKS_WITHOUT_AN_ANSWER) { return; }
+  }
   api("./file?filename=" + encodeURIComponent(state.chosen)).then(function (payload) {
     var asBefore = JSON.stringify(payload.nozzles) === JSON.stringify(summary.nozzles);
     // An empty answer is a printer that could not say just now, not one without nozzles.

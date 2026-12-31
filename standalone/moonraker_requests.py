@@ -30,7 +30,6 @@ U1_MOONRAKER_SCRIPT = "/etc/init.d/S61moonraker"
 SECONDS_BETWEEN_LOOKS = 2.0
 # Moonraker answers within seconds of a start; a small board that is busy can take far longer.
 LOOKS_AFTER_A_RESTART = 45
-ANSWERS_THAT_SETTLE_IT = 10
 
 
 def asked(runner: CommandRunner, address: str) -> dict[str, Any] | None:
@@ -95,23 +94,16 @@ def restart_moonraker(layout: InstallLayout, runner: CommandRunner) -> None:
 def component_problem(runner: CommandRunner) -> str | None:
     """Why the component is not there after a restart, or None once it is.
 
-    One answer without it proves nothing: a U1's boot script does not wait for the old Moonraker to
-    end, so the first answers can still be the old one's.
+    The first answer settles it. Both ways of restarting return only once the old Moonraker has
+    ended (systemd waits for it, and a U1's own script kills one that lingers), and the new one
+    answers nothing before it has loaded its components.
     """
-    problem = "Moonraker did not come back after the restart"
-    answers_without_it = 0
     for _look in range(LOOKS_AFTER_A_RESTART):
         answer = asked(runner, INFO_QUERY)
         if answer is not None and "result" in answer:
-            found = problem_in(answer["result"])
-            if found is None:
-                return None
-            problem = found
-            answers_without_it += 1
-        if answers_without_it == ANSWERS_THAT_SETTLE_IT:
-            return problem
+            return problem_in(answer["result"])
         time.sleep(SECONDS_BETWEEN_LOOKS)
-    return problem
+    return "Moonraker did not come back after the restart"
 
 
 def problem_in(server_info: dict[str, Any]) -> str | None:

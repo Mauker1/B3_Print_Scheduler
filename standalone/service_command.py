@@ -17,6 +17,7 @@ from install_layout import InstallLayout
 from refusal import InstallRefusedError
 from system_commands import CommandRunner
 
+DAEMON_VARIABLE = "$BESPOK3D"
 # The daemon writes the settings beside the package; here they are data, so an update keeps them.
 SETTINGS_FILE_VARIABLE = "$BESPOK3D_PLUGINS/print-scheduler/user_vars.json"
 PLUGIN_DIR_VARIABLE = "$BESPOK3D_PLUGINS/print-scheduler"
@@ -54,8 +55,9 @@ def service_command(manifest: dict[str, Any], layout: InstallLayout) -> list[str
     """The service's command line, every variable replaced by a folder of this install."""
     service = manifest["install"]["service"][0]
     words = [str(service["command"]), *(str(argument) for argument in service["args"])]
+    # A variable of the daemon's that is left over, and not a dollar sign in a folder's own name.
     placed_words = [placed_word(word, layout) for word in words]
-    unknown_words = [word for word in placed_words if "$" in word]
+    unknown_words = [word for word in placed_words if DAEMON_VARIABLE in word]
     if unknown_words:
         raise InstallRefusedError(
             f"The manifest names {unknown_words[0]}, which this installer does not know how to "

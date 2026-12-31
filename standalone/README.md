@@ -69,7 +69,7 @@ python3 /userdata/print-scheduler/standalone/install.py
 ```
 
 The tarball works on a Klipper printer too, with `sudo`, but it cannot be updated from the web
-interface.
+interface. It refuses where there is a git clone already, so that it never replaces its files.
 
 ## Settings
 
@@ -108,7 +108,8 @@ table below lists and restarts Moonraker. The schedule and the settings stay unl
 | Other | the name in `moonraker.asvc`; the link's name in Moonraker's `.git/info/exclude`, so its update page does not warn about it | the write layer and the kept Wi-Fi, after your yes |
 
 If nginx refuses its line, the line is taken out again. If Moonraker does not come back with the
-component, its files are put back as they were and it is restarted once more.
+component, everything of the scheduler's is taken out of Moonraker and it is restarted once more; the
+scheduler's own page goes on working. An install or uninstall that stops halfway can be run again.
 
 ## For developers
 
