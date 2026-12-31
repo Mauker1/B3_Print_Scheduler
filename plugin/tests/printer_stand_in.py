@@ -14,6 +14,7 @@ from typing import Any
 
 from print_scheduler import (
     DismissRefusedError,
+    FittedNozzle,
     LoadedFilament,
     PrinterSnapshot,
     PrintRecord,
@@ -169,6 +170,8 @@ class StandInPrinter:
     loading_raises: OSError | None = None
     # What Spoolman says is left on each toolhead's spool. Empty, as on a printer without it.
     spools_left: tuple[SpoolLeft, ...] = ()
+    # The nozzle on each toolhead. Empty, as on a printer that does not say.
+    nozzles: tuple[FittedNozzle, ...] = ()
     # How many times it was asked, so a test can see a reading being reused.
     asked_for_filament_left: int = 0
     refuses_dismiss_with: str | None = None
@@ -217,6 +220,9 @@ class StandInPrinter:
         if self.loading_raises is not None:
             raise self.loading_raises
         return self.loads
+
+    def fitted_nozzles(self) -> tuple[FittedNozzle, ...]:
+        return self.nozzles
 
     def filament_left(self) -> tuple[SpoolLeft, ...]:
         self.asked_for_filament_left += 1

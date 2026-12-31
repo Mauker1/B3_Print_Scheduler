@@ -7,6 +7,7 @@ for names rather than importing files. That is what lets these modules be split,
 later without a single test changing.
 """
 
+from print_scheduler.announcer import NO_COMPONENT, ScheduleAnnouncer
 from print_scheduler.cli import (
     build_argument_parser,
     keep_ticking,
@@ -65,12 +66,14 @@ from print_scheduler.moonraker import (
     build_start_script,
     coerce_spool_id,
     loaded_filaments_from_config,
+    nozzles_from_extruders,
     print_records_from_history,
     snapshot_from_status,
     spools_from_afc_lanes,
     spools_from_tool_macros,
     toolhead_of_extruder,
 )
+from print_scheduler.nozzles import NozzleMismatch, mismatches_of, nozzle_mismatches
 from print_scheduler.page import render_schedule_page
 from print_scheduler.printer import (
     KLIPPER_READY,
@@ -79,6 +82,7 @@ from print_scheduler.printer import (
     STATES_MEANING_OUR_PRINT_RAN,
     UNCLEARED_BED_STATES,
     DismissRefusedError,
+    FittedNozzle,
     LoadedFilament,
     Printer,
     PrinterSnapshot,
@@ -136,6 +140,13 @@ from print_scheduler.tool_mapping import (
 )
 
 __all__ = [
+    "FittedNozzle",
+    "NozzleMismatch",
+    "mismatches_of",
+    "nozzle_mismatches",
+    "nozzles_from_extruders",
+    "NO_COMPONENT",
+    "ScheduleAnnouncer",
     "last_print_ended_at",
     "PrinterAsSeen",
     "GET_ROUTES",

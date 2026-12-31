@@ -91,6 +91,7 @@ label { cursor: pointer; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--bg-sunken);
   color: var(--ink-2); }
+.tag.is-warned { background: var(--warn-bg); color: var(--ink); font-weight: 600; }
 .tag.mine { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
 button { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-strong);
   background: var(--bg-elev); font-weight: 600; cursor: pointer; }
@@ -160,7 +161,11 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
   font-size: 14px; }
 .tool-file, .tool-pick { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tool-pick select { flex: 1; }
+.tool-pick select { flex: 1; min-width: 0; }
+.mark { flex: none; width: 18px; text-align: center; font-weight: 700; }
+.mark.is-ok { color: var(--ok); }
+.mark.is-bad { color: var(--warn); }
+.warn ul { margin: 4px 0; padding-left: 20px; }
 .tool:not(:has(select)) { grid-template-columns: minmax(0, 1fr); }
 .arrow { color: var(--ink-3); }
 .swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-strong);
@@ -814,6 +819,8 @@ function renderFileFacts() {
   if (choosing) { parts = parts.concat(aboutTheChosenMap()); }
   var short = filamentWarning(shortOfFilament(summary));
   if (short) { parts.push(short); }
+  var otherNozzle = nozzleWarning(summary);
+  if (otherNozzle) { parts.push(otherNozzle); }
 
   if (summary.plan && !summary.plan.applicable && summary.tools.length > 1) {
     parts.push(element("p", "quiet", t("page.no-toolhead-tracking")));
@@ -848,6 +855,8 @@ function slotRow(tool, summary, choosing) {
   var loaded = loadedToolhead(toolheadFor(tool.slot));
   pick.appendChild(swatchOf(loaded && loaded.present ? loaded.colour : ""));
   pick.appendChild(toolheadPicker(tool));
+  var mark = nozzleMark(tool);
+  if (mark) { pick.appendChild(mark); }
   row.appendChild(pick);
   return row;
 }
@@ -883,6 +892,11 @@ function renderFileStats(summary) {
                   t("page.stat-chamber")]);
     }
     if (summary.layer_count) { tiles.push([String(summary.layer_count), t("page.stat-layers")]); }
+    if (summary.nozzle_diameter) {
+      tiles.push([t("page.nozzle", { diameter: millimetres(summary.nozzle_diameter) }),
+                  someSlotNeedsHighFlow(summary) ? t("page.stat-nozzle-high-flow")
+                                                 : t("page.stat-nozzle")]);
+    }
   }
   var shown = tiles.filter(function (tile) { return Boolean(tile[0]); });
   target.hidden = !shown.length;
@@ -892,6 +906,120 @@ function renderFileStats(summary) {
     stat.appendChild(element("span", null, tile[1]));
     return stat;
   }));
+}
+
+// ---- the nozzle -------------------------------------------------------------------------------
+//
+// The printer refuses a file sliced for another nozzle, and only at the start. The rule is the
+// service's (nozzles.py), and it is here too for the reason the filament's is: only the page knows
+// which toolhead each slot is on while somebody is still choosing. A waiting job's row gets the
+// service's own answer.
+
+function millimetres(diameter) { return diameter.toLocaleString(dateLocale()); }
+
+function someSlotNeedsHighFlow(summary) {
+  return summary.tools.some(function (tool) { return tool.high_flow; });
+}
+
+function describeNozzle(diameter, highFlow) {
+  var values = { diameter: millimetres(diameter) };
+  return highFlow ? t("page.nozzle-high-flow", values) : t("page.nozzle", values);
+}
+
+function nozzleOn(toolhead) {
+  return ((state.summary && state.summary.nozzles) || []).filter(function (one) {
+    return one.toolhead === toolhead;
+  })[0] || null;
+}
+
+function nozzleSuits(tool, nozzle) {
+  var wanted = state.summary.nozzle_diameter;
+  return !(wanted && Math.abs(wanted - nozzle.diameter) > 0.001) &&
+    (nozzle.high_flow || !tool.high_flow);
+}
+
+// One entry per toolhead, shaped like the service's, in the toolheads' own order.
+function nozzlesThatDiffer(summary) {
+  return (summary.nozzles || []).map(function (nozzle) {
+    var tools = summary.tools.filter(function (tool) {
+      return toolheadFor(tool.slot) === nozzle.toolhead && !nozzleSuits(tool, nozzle);
+    });
+    return tools.length ? {
+      toolhead: nozzle.toolhead, diameter: nozzle.diameter, high_flow: nozzle.high_flow,
+      slots_needing_high_flow: tools.filter(function (tool) {
+        return tool.high_flow && !nozzle.high_flow;
+      }).map(function (tool) { return tool.slot; })
+    } : null;
+  }).filter(Boolean);
+}
+
+// What is fitted, said so that what is missing is in it: "0.6 mm" alone reads as a match.
+function describeFitted(one) {
+  return one.slots_needing_high_flow.length
+    ? t("page.nozzle-not-high-flow", { diameter: millimetres(one.diameter) })
+    : describeNozzle(one.diameter, one.high_flow);
+}
+
+function nozzleWarning(summary) {
+  var differing = aMapApplies(summary) ? nozzlesThatDiffer(summary) : [];
+  if (!differing.length) { return null; }
+  var everySlot = summary.tools.every(function (tool) { return tool.high_flow; });
+  var warning = element("div", "warn");
+  if (differing.length === 1) {
+    var one = differing[0];
+    warning.appendChild(element("p", null, t("page.one-nozzle-differs", {
+      wanted: describeNozzle(summary.nozzle_diameter || one.diameter,
+                             everySlot || one.slots_needing_high_flow.length > 0),
+      toolhead: one.toolhead, fitted: describeFitted(one)
+    })));
+    return warning;
+  }
+  warning.appendChild(element("p", null, t("page.nozzles-differ", {
+    wanted: describeNozzle(summary.nozzle_diameter || differing[0].diameter, everySlot)
+  })));
+  var list = element("ul");
+  differing.forEach(function (one) {
+    var values = { toolhead: one.toolhead, fitted: describeFitted(one),
+                   slots: joinedWith("list.separator", one.slots_needing_high_flow) };
+    // Where only some slots need high flow, the line says which one this toolhead is failing.
+    list.appendChild(element("li", null, one.slots_needing_high_flow.length && !everySlot
+      ? t("page.nozzle-on-toolhead-for-slots", values) : t("page.nozzle-on-toolhead", values)));
+  });
+  warning.appendChild(list);
+  warning.appendChild(element("p", null, t("page.nozzles-differ-note")));
+  return warning;
+}
+
+// Beside each toolhead, so it is clear which one to change while choosing. Nothing on a printer
+// that does not say what is fitted.
+function nozzleMark(tool) {
+  var nozzle = nozzleOn(toolheadFor(tool.slot));
+  if (!nozzle || !state.summary.nozzle_diameter) { return null; }
+  var suits = nozzleSuits(tool, nozzle);
+  var mark = element("span", suits ? "mark is-ok" : "mark is-bad", suits ? "\u2713" : "!");
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", suits ? t("page.nozzle-matches")
+                                        : t("page.nozzle-does-not-match"));
+  return mark;
+}
+
+function jobNozzle(job) {
+  if (!job.nozzle_diameter) { return ""; }
+  var values = { diameter: millimetres(job.nozzle_diameter) };
+  return (job.high_flow_slots || []).length ? t("page.job-nozzle-high-flow", values)
+                                            : t("page.job-nozzle", values);
+}
+
+function jobNozzleWarning(job) {
+  var differing = job.nozzle_mismatches || [];
+  if (!differing.length) { return ""; }
+  if (differing.length === 1) {
+    return t("page.job-one-nozzle-differs",
+             { toolhead: differing[0].toolhead, fitted: describeFitted(differing[0]) });
+  }
+  return t("page.job-nozzles-differ", { toolheads: inPlainList(differing.map(function (one) {
+    return "T" + one.toolhead;
+  })) });
 }
 
 // ---- choosing the toolheads yourself ----------------------------------------------------------
@@ -926,8 +1054,16 @@ function describeToolhead(one) {
   if (!one.present) { return t("page.toolhead-option-empty", { index: one.index }); }
   var values = { index: one.index, material: one.filament_type || t("page.filament"),
                  colour: one.colour };
-  return one.colour ? t("page.toolhead-option", values)
-                    : t("page.toolhead-option-without-colour", values);
+  var nozzle = nozzleOn(one.index);
+  if (!nozzle) {
+    return one.colour ? t("page.toolhead-option", values)
+                      : t("page.toolhead-option-without-colour", values);
+  }
+  // The colour goes last, because a narrow screen cuts the end off and the swatch says it too.
+  var fitted = { toolhead: t("page.toolhead-option-without-colour", values), colour: one.colour,
+                 nozzle: describeNozzle(nozzle.diameter, nozzle.high_flow) };
+  return one.colour ? t("page.toolhead-with-nozzle-and-colour", fitted)
+                    : t("page.toolhead-with-nozzle", fitted);
 }
 
 function toolheadPicker(tool) {
@@ -1201,6 +1337,9 @@ function choicesOf(job) {
   else if (job.level_bed === false) { tags.push([t("page.no-levelling"), "tag"]); }
   if (job.record_timelapse === true) { tags.push([t("page.timelapse"), "tag"]); }
   else if (job.record_timelapse === false) { tags.push([t("page.no-timelapse"), "tag"]); }
+  if (jobNozzle(job)) {
+    tags.push([jobNozzle(job), jobNozzleWarning(job) ? "tag is-warned" : "tag"]);
+  }
   if (job.toolheads_chosen) { tags.push([t("page.toolheads-chosen-by-you"), "tag mine"]); }
   return tags;
 }
@@ -1331,6 +1470,7 @@ function renderJob(job) {
   if (job.state === "scheduled" && job.filament_short && job.filament_short.length) {
     body.appendChild(filamentWarning(job.filament_short));
   }
+  if (jobNozzleWarning(job)) { body.appendChild(element("p", "warn", jobNozzleWarning(job))); }
   if (job.overlaps_with) {
     body.appendChild(element("p", "warn", t("page.overlaps-with-an-earlier-job")));
   }
