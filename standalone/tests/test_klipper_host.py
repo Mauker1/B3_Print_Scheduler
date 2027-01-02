@@ -279,6 +279,41 @@ def test_a_print_after_a_failed_component_is_not_cut_off_by_the_second_restart(
     assert host_run.runner.commands.count("systemctl restart moonraker") == 1
 
 
+@pytest.mark.parametrize(
+    "health, said",
+    [
+        (CommandOutcome(0, ""), "was started again"),
+        (CommandOutcome(7, ""), "nothing scheduled will start"),
+    ],
+    ids=["it answers", "it does not"],
+)
+def test_an_update_that_fails_starts_the_scheduler_again_and_says_so(
+    host_run: PrinterRun, health: CommandOutcome, said: str
+) -> None:
+    host_run.install()
+    host_run.runner.commands.clear()
+    chown = f"chown -R {HOST_USER}: {CODE} {DATA} {HOST_HOME}/printer_data/logs/print-scheduler.log"
+    host_run.runner.answers[chown] = CommandOutcome(1, "not permitted")
+    host_run.runner.answers[HEALTH_COMMAND] = health
+
+    with pytest.raises(InstallRefusedError, match=said) as refusal:
+        host_run.install()
+
+    assert "not permitted" in str(refusal.value)
+    stopped = host_run.runner.commands.index("systemctl stop print-scheduler")
+    assert "systemctl restart print-scheduler" in host_run.runner.commands[stopped:]
+    assert "systemctl restart moonraker" not in host_run.runner.commands
+
+
+def test_a_first_install_that_fails_starts_nothing(host_run: PrinterRun) -> None:
+    host_run.runner.answers["nginx -t"] = CommandOutcome(1, "nginx says no")
+
+    with pytest.raises(InstallRefusedError, match="nginx says no"):
+        host_run.install()
+
+    assert "systemctl restart print-scheduler" not in host_run.runner.commands
+
+
 def test_a_service_that_ends_at_once_is_not_called_running(host_run: PrinterRun) -> None:
     host_run.runner.answers[HEALTH_COMMAND] = CommandOutcome(7, "")
 

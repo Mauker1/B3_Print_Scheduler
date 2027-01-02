@@ -13,6 +13,9 @@ back to, and a Moonraker that works matters more than a schedule inside it.
 A print can start while this runs, a scheduled one most of all, since the service looks at its
 schedule as soon as it starts. So the printer is asked again before each restart of Moonraker.
 
+When a step fails after the running scheduler was stopped, the one that was there is started again,
+and the reason says whether that worked: a scheduler that is off starts nothing, silently.
+
 Running it again updates the code and keeps the schedule and the settings; on a U1 after a firmware
 update it is also the repair.
 """
@@ -22,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from boot_files import boot_file_text
 from boot_hook import add_boot_hook, check_boot_hook
@@ -89,7 +93,32 @@ def install(request: InstallRequest) -> None:
     refuse_over_a_clone(root, layout, request.source_root)
     refuse_what_cannot_work(root, layout, runner)
     open_write_layer(request, layout)
+    was_installed = on_disk(root, layout.boot_file).exists()
     stop_service(root, layout, runner)
+    try:
+        put_everything_in_place(request, layout, manifest, service_words)
+    except (InstallRefusedError, OSError) as failure:
+        if not was_installed:
+            raise
+        afterwards = started_again(manifest, layout, runner)
+        raise InstallRefusedError(f"{failure}\n{afterwards}") from failure
+    start_service(layout, runner)
+    require_an_answer(manifest, layout, runner)
+    settle_moonraker(request, layout)
+    request.report(
+        f"Print Scheduler {plugin_version(manifest)} is installed and running. Its page is "
+        "/print-scheduler/ on this printer's web address."
+    )
+    request.report(f"Its settings are in {layout.settings_file}.")
+
+
+def put_everything_in_place(
+    request: InstallRequest,
+    layout: InstallLayout,
+    manifest: dict[str, Any],
+    service_words: list[str],
+) -> None:
+    root, runner = request.root, request.runner
     place(request, layout)
     prepare_data(request, layout)
     write_default_settings(on_disk(root, layout.settings_file), manifest)
@@ -99,14 +128,19 @@ def install(request: InstallRequest) -> None:
     add_boot_hook(root, layout)
     if layout.moonraker_services_file is not None:
         add_service_name(on_disk(root, layout.moonraker_services_file), SERVICE_NAME)
-    start_service(layout, runner)
-    require_an_answer(manifest, layout, runner)
-    settle_moonraker(request, layout)
-    request.report(
-        f"Print Scheduler {plugin_version(manifest)} is installed and running. Its page is "
-        "/print-scheduler/ on this printer's web address."
-    )
-    request.report(f"Its settings are in {layout.settings_file}.")
+
+
+def started_again(manifest: dict[str, Any], layout: InstallLayout, runner: CommandRunner) -> str:
+    """Starts the scheduler an unfinished update had stopped, and says how that went."""
+    try:
+        start_service(layout, runner)
+        require_an_answer(manifest, layout, runner)
+    except InstallRefusedError:
+        return (
+            "The scheduler is stopped, so nothing scheduled will start until this is settled and "
+            "the installer has run again."
+        )
+    return "The scheduler was started again, so what is scheduled still starts."
 
 
 def refuse_what_cannot_work(root: Path, layout: InstallLayout, runner: CommandRunner) -> None:

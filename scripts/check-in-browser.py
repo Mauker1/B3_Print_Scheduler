@@ -1089,6 +1089,7 @@ def check_the_nozzle(scratch: Path, printer: StandInPrinter) -> None:
             check_an_offered_map_names_the_nozzle(page)
             check_the_form_notices_a_nozzle_change(page, printer)
             check_a_late_answer_brings_no_old_nozzle_back(page)
+            check_an_empty_answer_does_not_hide_an_earlier_one(page)
             check_high_flow_without_a_size(page, printer)
             check_a_printer_that_could_not_say_at_first(page, printer)
             browser.close()
@@ -1137,6 +1138,27 @@ def check_a_late_answer_brings_no_old_nozzle_back(page: Page) -> None:
     }""")
     check("an older answer that arrives late brings no old nozzle back",
           "sliced for a nozzle" in text_of(page, "#file-facts"), False)
+
+
+def check_an_empty_answer_does_not_hide_an_earlier_one(page: Page) -> None:
+    """The later request finds a printer that could not say, and the earlier one then answers."""
+    page.evaluate("""async () => {
+      const askTheService = api;
+      const other = state.summary.nozzles.map((one) => ({ ...one, diameter: 0.4 }));
+      const answers = [];
+      api = () => new Promise((resolve) => { answers.push(resolve); });
+      refreshFittedNozzles();
+      refreshFittedNozzles();
+      api = askTheService;
+      answers[1]({ nozzles: [] });
+      await Promise.resolve();
+      answers[0]({ nozzles: other });
+      await Promise.resolve();
+    }""")
+    check("an answer that says nothing does not hide the one before it",
+          "sliced for a nozzle" in text_of(page, "#file-facts"), True)
+    page.evaluate("refreshFittedNozzles()")
+    page.wait_for_selector("#file-facts .mark.is-ok", timeout=PATIENCE_MILLISECONDS)
 
 
 def check_a_printer_that_could_not_say_at_first(page: Page, printer: StandInPrinter) -> None:

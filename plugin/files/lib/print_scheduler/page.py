@@ -2219,11 +2219,12 @@ function refreshFittedNozzles() {
   }
   var request = summary.nozzle_requests = (summary.nozzle_requests || 0) + 1;
   api("./file?filename=" + encodeURIComponent(state.chosen)).then(function (payload) {
-    if (request < (summary.newest_nozzle_answer || 0)) { return; }
+    // An empty answer is a printer that could not say just now, not one without nozzles, so it
+    // does not count as the newest either.
+    if (!payload.nozzles.length || request < (summary.newest_nozzle_answer || 0)) { return; }
     summary.newest_nozzle_answer = request;
     var asBefore = JSON.stringify(payload.nozzles) === JSON.stringify(summary.nozzles);
-    // An empty answer is a printer that could not say just now, not one without nozzles.
-    if (state.summary !== summary || asBefore || !payload.nozzles.length) { return; }
+    if (state.summary !== summary || asBefore) { return; }
     summary.nozzles = payload.nozzles;
     renderFileFacts();
   }).catch(function () {
