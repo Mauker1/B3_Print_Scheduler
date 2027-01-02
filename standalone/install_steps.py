@@ -14,7 +14,7 @@ A print can start while this runs, a scheduled one most of all, since the servic
 schedule as soon as it starts. So the printer is asked again before each restart of Moonraker.
 
 When a step fails after the running scheduler was stopped, the one that was there is started again,
-and the reason says whether that worked: a scheduler that is off starts nothing, silently.
+and the reason says whether it was seen running: one that is off starts nothing, silently.
 
 Running it again updates the code and keeps the schedule and the settings; on a U1 after a firmware
 update it is also the repair.
@@ -137,8 +137,8 @@ def started_again(manifest: dict[str, Any], layout: InstallLayout, runner: Comma
         require_an_answer(manifest, layout, runner)
     except InstallRefusedError:
         return (
-            "The scheduler is stopped, so nothing scheduled will start until this is settled and "
-            "the installer has run again."
+            "The scheduler could not be seen running again, so what is scheduled may or may not "
+            "start. Run the installer again once this is settled."
         )
     return "The scheduler was started again, so what is scheduled still starts."
 

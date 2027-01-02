@@ -283,7 +283,7 @@ def test_a_print_after_a_failed_component_is_not_cut_off_by_the_second_restart(
     "health, said",
     [
         (CommandOutcome(0, ""), "was started again"),
-        (CommandOutcome(7, ""), "nothing scheduled will start"),
+        (CommandOutcome(7, ""), "may or may not start"),
     ],
     ids=["it answers", "it does not"],
 )

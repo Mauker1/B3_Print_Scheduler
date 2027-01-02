@@ -50,8 +50,8 @@ def require_an_answer(
             return
         time.sleep(SECONDS_BETWEEN_LOOKS)
     raise InstallRefusedError(
-        f"The scheduler was started and does not answer on port {port}, so nothing scheduled "
-        f"would start. Its log says why: {layout.log_file}. Run this again once that is settled."
+        f"The scheduler was started and does not answer on port {port}, so what is scheduled may "
+        f"not start. Its log says why: {layout.log_file}. Run this again once that is settled."
     )
 
 
