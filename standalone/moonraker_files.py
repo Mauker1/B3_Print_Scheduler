@@ -16,6 +16,7 @@ mode is off, so the line goes into that copy too.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
@@ -47,6 +48,14 @@ def component_link(root: Path, layout: InstallLayout) -> Path:
     return on_disk(root, layout.moonraker_dir / COMPONENTS_FOLDER / COMPONENT_FILE_NAME)
 
 
+def is_our_link(link: Path) -> bool:
+    """A link to a scheduler's component, in any folder: a clone that moved left one to the old."""
+    if not link.is_symlink():
+        return False
+    source_parts = ("plugin", *COMPONENT_SOURCE.parts)
+    return PurePosixPath(os.readlink(link)).parts[-len(source_parts) :] == source_parts
+
+
 def check_moonraker_files(root: Path, layout: InstallLayout) -> None:
     """Refuses before anything changes when there is no place for the scheduler's side."""
     link = component_link(root, layout)
@@ -55,7 +64,7 @@ def check_moonraker_files(root: Path, layout: InstallLayout) -> None:
             f"Moonraker's components are not in {layout.moonraker_dir / COMPONENTS_FOLDER}, so "
             "the installer does not know where its own goes. Nothing was changed."
         )
-    if link.exists() and not link.is_symlink():
+    if (link.exists() or link.is_symlink()) and not is_our_link(link):
         raise InstallRefusedError(
             f"Moonraker already has a {COMPONENT_FILE_NAME} that this installer did not put "
             "there. Nothing was changed."
@@ -78,7 +87,7 @@ def moonraker_configs(root: Path, layout: InstallLayout) -> list[Path]:
 
 def join_moonraker(root: Path, layout: InstallLayout) -> None:
     link = component_link(root, layout)
-    if link.is_symlink():
+    if is_our_link(link):
         link.unlink()
     link.symlink_to(str(layout.plugin_dir / COMPONENT_SOURCE))
     rewrite(git_exclude(root, layout), with_exclude)
@@ -88,13 +97,13 @@ def join_moonraker(root: Path, layout: InstallLayout) -> None:
 
 
 def leave_moonraker(root: Path, layout: InstallLayout) -> None:
-    """Everything `join_moonraker` added, taken out. What is not there is left at that."""
+    """Everything `join_moonraker` added, taken out. What is missing or not ours is left at that."""
     for config in moonraker_configs(root, layout):
         rewrite(config, without_include_line)
     rewrite(git_exclude(root, layout), without_exclude)
     section_file(root, layout).unlink(missing_ok=True)
     link = component_link(root, layout)
-    if link.is_symlink():
+    if is_our_link(link):
         link.unlink()
 
 

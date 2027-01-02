@@ -42,16 +42,14 @@ def uninstall(request: UninstallRequest) -> None:
     if not is_installed(root, layout):
         request.report("Print Scheduler is not installed here; nothing was changed.")
         return
-    # Only a print known to be running stops this: a Moonraker that is down is a reason to go on.
-    if is_busy(runner):
-        raise InstallRefusedError(
-            "A print is running, and this restarts Moonraker. Nothing was changed. Run this again "
-            "after the print."
-        )
+    refuse_during_a_print(runner, "Nothing was changed.")
     stop_service(root, layout, runner)
     remove_include(root, runner)
     if layout.moonraker_services_file is not None:
         remove_service_name(on_disk(root, layout.moonraker_services_file), SERVICE_NAME)
+    refuse_during_a_print(
+        runner, "The scheduler is stopped until the printer starts again, and is still installed."
+    )
     leave_moonraker(root, layout)
     restart_moonraker(layout, runner)
     remove_boot_hook(root, layout)
@@ -61,6 +59,18 @@ def uninstall(request: UninstallRequest) -> None:
     request.report("Print Scheduler is uninstalled. Nothing scheduled will start.")
     if layout.printer_kind == SNAPMAKER_U1:
         request.report("The U1's write layer and its kept Wi-Fi are left as they are.")
+
+
+def refuse_during_a_print(runner: CommandRunner, done_so_far: str) -> None:
+    """Only a print known to be running stops this: a Moonraker that is down is a reason to go on.
+
+    Asked twice, because a print can start while the uninstall works.
+    """
+    if is_busy(runner):
+        raise InstallRefusedError(
+            f"A print is running, and this restarts Moonraker. {done_so_far} Run this again after "
+            "the print."
+        )
 
 
 def is_installed(root: Path, layout: InstallLayout) -> bool:
