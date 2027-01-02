@@ -109,8 +109,9 @@ table below lists and restarts Moonraker. The schedule and the settings stay unl
 | Other | the name in `moonraker.asvc`; the link's name in Moonraker's `.git/info/exclude`, so its update page does not warn about it | the write layer and the kept Wi-Fi, after your yes |
 
 If nginx refuses its line, the line is taken out again. If Moonraker does not come back with the
-component, everything of the scheduler's is taken out of Moonraker and it is restarted once more; the
-scheduler's own page goes on working. An install or uninstall that stops halfway can be run again.
+component, everything of the scheduler's is taken out of Moonraker and the installer restarts it once
+more, unless a print has started by then. It tells you when you have to restart Moonraker yourself.
+The scheduler stays installed, with its own page, which needs a working Moonraker. An install or uninstall that stops halfway can be run again.
 
 ## For developers
 

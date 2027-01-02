@@ -442,3 +442,43 @@ def test_uninstalling_where_nothing_is_installed_changes_nothing(host_run: Print
 
     assert "systemctl restart moonraker" not in host_run.runner.commands
     assert_untouched(host_run)
+
+
+def test_somebody_elses_link_is_neither_replaced_nor_removed(host_run: PrinterRun) -> None:
+    theirs = "/home/maker/their-fork/scheduled_prints.py"
+    link = host_run.file(COMPONENT)
+    link.symlink_to(theirs)
+    with pytest.raises(InstallRefusedError, match="did not put"):
+        host_run.install()
+    assert os.readlink(link) == theirs
+    assert not host_run.file(CODE).exists()
+
+    link.unlink()
+    host_run.install()
+    link.unlink()
+    link.symlink_to(theirs)
+    host_run.uninstall()
+
+    assert os.readlink(link) == theirs
+
+
+def test_a_print_that_starts_during_the_uninstall_keeps_moonraker_running(
+    host_run: PrinterRun,
+) -> None:
+    host_run.install()
+    host_run.runner.commands.clear()
+    host_run.runner.after["systemctl stop print-scheduler"] = {STATE_COMMAND: printing("printing")}
+
+    with pytest.raises(InstallRefusedError, match="still installed"):
+        host_run.uninstall()
+
+    assert "systemctl restart moonraker" not in host_run.runner.commands
+    assert INCLUDE_LINE in host_run.text(HOST_CONF)
+    # Its page too: a restart of the printer would start the scheduler again.
+    assert INCLUDE_MARK in host_run.text(SITE)
+
+    host_run.runner.after.clear()
+    host_run.runner.answers[STATE_COMMAND] = printing("complete")
+    host_run.uninstall()
+
+    assert_untouched(host_run)
