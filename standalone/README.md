@@ -17,8 +17,8 @@ It works on two kinds of printer:
   Several printers on one computer are not supported yet.
 - **A Snapmaker U1** on stock firmware.
 
-**State: tested against pretend printers, and against a real Moonraker on a computer. Not yet
-installed on a printer.**
+**State: installed, installed again and uninstalled on a Klipper printer on a Raspberry Pi
+(2027-01-02). On a Snapmaker U1 it has only run against pretend printers so far.**
 
 Installing restarts Moonraker, so do it between prints. The installer refuses while one is running.
 If a print starts while it works, it leaves Moonraker alone and asks you to run it again afterwards.
