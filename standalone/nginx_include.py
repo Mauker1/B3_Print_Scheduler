@@ -10,21 +10,23 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
-from nginx_site import moonraker_site, with_include, without_include
+from nginx_site import moonraker_site, sites_with_our_line, with_include, without_include
 from refusal import InstallRefusedError
 from system_commands import CommandRunner
 
 
 def add_include(root: Path, location_file: PurePosixPath, runner: CommandRunner) -> None:
-    change_site(root, runner, lambda site_text: with_include(site_text, location_file))
+    change_site(
+        moonraker_site(root), runner, lambda site_text: with_include(site_text, location_file)
+    )
 
 
 def remove_include(root: Path, runner: CommandRunner) -> None:
-    change_site(root, runner, without_include)
+    for site in sites_with_our_line(root):
+        change_site(site, runner, without_include)
 
 
-def change_site(root: Path, runner: CommandRunner, change: Callable[[str], str]) -> None:
-    site = moonraker_site(root)
+def change_site(site: Path, runner: CommandRunner, change: Callable[[str], str]) -> None:
     text_before = site.read_text(encoding="utf-8")
     text_after = change(text_before)
     if text_after == text_before:

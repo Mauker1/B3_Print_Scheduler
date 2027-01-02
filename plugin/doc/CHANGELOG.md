@@ -15,7 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   3.10 before, and did not start on an older one.
 - **The nozzle warning is there in more of the places it should be.** A new toolhead map offered to a
   waiting job says so before you accept it, a job scheduled while the printer could not say what was
-  loaded is checked too, and the form notices when you change the nozzle while a file is chosen.
+  loaded is checked too, and the form notices when you change the nozzle while a file is chosen, and
+  keeps to the newest answer when the printer is slow to give one.
 - **The nozzle warning no longer names a size the file does not give.** A file can ask for high flow
   without saying a size, and the page then named the fitted nozzle's. The mark beside the toolhead,
   which was missing for such a file, is there now.

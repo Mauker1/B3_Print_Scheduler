@@ -5,7 +5,8 @@
 The plugin's location file has to sit inside the `server` block that proxies Moonraker, because
 it uses that block's `apiserver` upstream and answers on the same address. On the U1 that is the
 `fluidd` site and on a Klipper host with Mainsail the `mainsail` one (both measured).
-The line carries a mark, so the uninstaller removes exactly what the installer added.
+The line carries a mark, so the uninstaller removes exactly what the installer added, and finds
+it whatever other sites were enabled since.
 """
 
 from __future__ import annotations
@@ -30,16 +31,24 @@ BRACE_DEPTH_STEP = {"{": 1, "}": -1}
 
 def moonraker_site(root: Path) -> Path:
     """The one enabled site that proxies Moonraker, with its link followed so the link stays."""
-    sites_enabled = on_disk(root, NGINX_SITES_ENABLED)
-    enabled = sorted(sites_enabled.iterdir()) if sites_enabled.is_dir() else []
-    sites = [followed(root, site) for site in enabled]
-    moonraker_sites = [site for site in sites if MOONRAKER_PROXY in readable_text(site)]
+    moonraker_sites = enabled_sites_with(root, MOONRAKER_PROXY)
     if len(moonraker_sites) == 1:
         return moonraker_sites[0]
     raise InstallRefusedError(
         f"Expected one nginx site in {NGINX_SITES_ENABLED} that proxies Moonraker, and found "
         f"{len(moonraker_sites)}, so the installer does not know where its line goes."
     )
+
+
+def sites_with_our_line(root: Path) -> list[Path]:
+    return enabled_sites_with(root, INCLUDE_MARK)
+
+
+def enabled_sites_with(root: Path, wanted_text: str) -> list[Path]:
+    sites_enabled = on_disk(root, NGINX_SITES_ENABLED)
+    enabled = sorted(sites_enabled.iterdir()) if sites_enabled.is_dir() else []
+    sites = [followed(root, site) for site in enabled]
+    return [site for site in sites if wanted_text in readable_text(site)]
 
 
 def require_apiserver_upstream(root: Path) -> None:

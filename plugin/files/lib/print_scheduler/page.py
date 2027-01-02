@@ -2205,6 +2205,9 @@ function loadSummary(filename) {
 //
 // No nozzles at all is either a printer that does not report them or one that could not answer
 // just then. The second is over soon, so that is asked a few times and then left alone.
+//
+// Each request is numbered, because a slow answer can arrive after that of a later request. It
+// says what was fitted before, and drawn then it would bring back a nozzle that is gone.
 var ASKS_WITHOUT_AN_ANSWER = 6;
 
 function refreshFittedNozzles() {
@@ -2214,7 +2217,10 @@ function refreshFittedNozzles() {
     summary.asks_without_an_answer = (summary.asks_without_an_answer || 0) + 1;
     if (summary.asks_without_an_answer > ASKS_WITHOUT_AN_ANSWER) { return; }
   }
+  var request = summary.nozzle_requests = (summary.nozzle_requests || 0) + 1;
   api("./file?filename=" + encodeURIComponent(state.chosen)).then(function (payload) {
+    if (request < (summary.newest_nozzle_answer || 0)) { return; }
+    summary.newest_nozzle_answer = request;
     var asBefore = JSON.stringify(payload.nozzles) === JSON.stringify(summary.nozzles);
     // An empty answer is a printer that could not say just now, not one without nozzles.
     if (state.summary !== summary || asBefore || !payload.nozzles.length) { return; }

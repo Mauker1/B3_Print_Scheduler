@@ -83,15 +83,21 @@ def idle_printer() -> dict[str, CommandOutcome]:
 
 @dataclass
 class RecordingRunner:
-    """Answers every command with success unless told otherwise, and keeps the list."""
+    """Answers every command with success unless told otherwise, and keeps the list.
+
+    `after` names a command and the answers that change once it has run.
+    """
 
     answers: dict[str, CommandOutcome] = field(default_factory=idle_printer)
+    after: dict[str, dict[str, CommandOutcome]] = field(default_factory=dict)
     commands: list[str] = field(default_factory=list)
 
     def run(self, command: Sequence[str]) -> CommandOutcome:
         command_line = " ".join(command)
         self.commands.append(command_line)
-        return self.answers.get(command_line, CommandOutcome(0, ""))
+        outcome = self.answers.get(command_line, CommandOutcome(0, ""))
+        self.answers.update(self.after.get(command_line, {}))
+        return outcome
 
 
 @dataclass
@@ -145,7 +151,7 @@ def nginx_files(root: Path, site_name: str, absolute_link: bool) -> None:
     write_file(root, "/etc/nginx/conf.d/upstreams.conf", UPSTREAMS)
     write_file(root, f"/etc/nginx/sites-available/{site_name}", MOONRAKER_SITE)
     enabled = root / "etc/nginx/sites-enabled"
-    enabled.mkdir(parents=True)
+    enabled.mkdir(parents=True, exist_ok=True)
     absolute_target = f"/etc/nginx/sites-available/{site_name}"
     relative_target = f"../sites-available/{site_name}"
     os.symlink(absolute_target if absolute_link else relative_target, enabled / site_name)

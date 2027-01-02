@@ -24,6 +24,7 @@ from printer_stand_ins import (
     PrinterRun,
     git_clone,
     moonraker_has,
+    nginx_files,
     pretend_klipper_host,
     printing,
     unpacked_tarball,
@@ -90,10 +91,11 @@ def test_moonraker_gets_the_component_its_section_and_one_line(host_run: Printer
 def test_moonraker_is_restarted_last_and_then_asked(host_run: PrinterRun) -> None:
     host_run.install()
 
-    after_the_service = host_run.runner.commands[-5:]
+    after_the_service = host_run.runner.commands[-6:]
     assert after_the_service == [
         "systemctl restart print-scheduler",
         HEALTH_COMMAND,
+        STATE_COMMAND,
         f"chown -R {HOST_USER}: {SECTION}",
         "systemctl restart moonraker",
         INFO_COMMAND,
@@ -231,6 +233,52 @@ def test_a_moonraker_that_cannot_be_restarted_is_left_without_the_scheduler(
     assert host_run.runner.commands.count("systemctl restart moonraker") == 2
 
 
+def test_a_job_that_starts_during_the_install_keeps_moonraker_running(
+    host_run: PrinterRun,
+) -> None:
+    host_run.runner.after[HEALTH_COMMAND] = {STATE_COMMAND: printing("printing")}
+
+    with pytest.raises(InstallRefusedError, match="A print started during the install"):
+        host_run.install()
+
+    assert "systemctl restart moonraker" not in host_run.runner.commands
+    assert host_run.file(UNIT).is_file()
+    assert host_run.text(HOST_CONF) == MOONRAKER_CONF
+
+    host_run.runner.after.clear()
+    host_run.runner.answers[STATE_COMMAND] = printing("complete")
+    host_run.install()
+
+    assert INCLUDE_LINE in host_run.text(HOST_CONF)
+    assert "systemctl restart moonraker" in host_run.runner.commands
+
+
+def test_a_print_during_an_update_leaves_moonrakers_part_in_place(host_run: PrinterRun) -> None:
+    host_run.install()
+    host_run.runner.commands.clear()
+    host_run.runner.after[HEALTH_COMMAND] = {STATE_COMMAND: printing("printing")}
+
+    with pytest.raises(InstallRefusedError, match="A print started during the install"):
+        host_run.install()
+
+    assert "systemctl restart moonraker" not in host_run.runner.commands
+    assert INCLUDE_LINE in host_run.text(HOST_CONF)
+    assert host_run.file(COMPONENT).is_symlink()
+
+
+def test_a_print_after_a_failed_component_is_not_cut_off_by_the_second_restart(
+    host_run: PrinterRun,
+) -> None:
+    host_run.runner.answers[INFO_COMMAND] = moonraker_has("file_manager")
+    host_run.runner.after[INFO_COMMAND] = {STATE_COMMAND: printing("printing")}
+
+    with pytest.raises(InstallRefusedError, match="by hand after the print"):
+        host_run.install()
+
+    assert host_run.text(HOST_CONF) == MOONRAKER_CONF
+    assert host_run.runner.commands.count("systemctl restart moonraker") == 1
+
+
 def test_a_service_that_ends_at_once_is_not_called_running(host_run: PrinterRun) -> None:
     host_run.runner.answers[HEALTH_COMMAND] = CommandOutcome(7, "")
 
@@ -328,6 +376,16 @@ def test_the_uninstall_leaves_every_shared_file_as_it_was(host_run: PrinterRun) 
     assert host_run.text(f"{HOST_HOME}/printer_data/moonraker.asvc") == ASVC
     assert not host_run.file(CODE).exists()
     assert host_run.file(f"{DATA}/settings.json").is_file()
+
+
+def test_a_second_moonraker_site_does_not_stop_the_uninstall(host_run: PrinterRun) -> None:
+    host_run.install()
+    nginx_files(host_run.root, "fluidd", absolute_link=True)
+
+    host_run.uninstall()
+
+    assert_untouched(host_run)
+    assert host_run.text("/etc/nginx/sites-available/fluidd") == MOONRAKER_SITE
 
 
 def test_the_uninstall_waits_for_a_print_but_not_for_moonraker(host_run: PrinterRun) -> None:

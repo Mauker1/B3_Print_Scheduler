@@ -10,6 +10,9 @@ back with the component, the scheduler's part is taken out of it and it is resta
 is so for a later install as well: the code is the new one by then, so there is no older part to go
 back to, and a Moonraker that works matters more than a schedule inside it.
 
+A print can start while this runs, a scheduled one most of all, since the service looks at its
+schedule as soon as it starts. So the printer is asked again before each restart of Moonraker.
+
 Running it again updates the code and keeps the schedule and the settings; on a U1 after a firmware
 update it is also the repair.
 """
@@ -38,7 +41,12 @@ from moonraker_files import (
     join_moonraker,
     leave_moonraker,
 )
-from moonraker_requests import component_problem, refuse_unless_idle, restart_moonraker
+from moonraker_requests import (
+    component_problem,
+    is_busy,
+    refuse_unless_idle,
+    restart_moonraker,
+)
 from moonraker_services import add_service_name
 from nginx_include import add_include
 from nginx_site import moonraker_site, require_apiserver_upstream
@@ -148,6 +156,12 @@ def give_to_owner(runner: CommandRunner, layout: InstallLayout, paths: list[str]
 
 
 def settle_moonraker(request: InstallRequest, layout: InstallLayout) -> None:
+    if is_busy(request.runner):
+        raise InstallRefusedError(
+            "A print started during the install, so Moonraker was not restarted. The scheduler and "
+            "its own page are installed and work. Run the installer again after the print: it "
+            "restarts Moonraker, which the schedule inside Fluidd or Mainsail needs."
+        )
     join_moonraker(request.root, layout)
     give_to_owner(request.runner, layout, [str(layout.config_dir / CONFIG_FILE_NAME)])
     request.report("Moonraker is restarting to load the scheduler's component.")
@@ -155,14 +169,22 @@ def settle_moonraker(request: InstallRequest, layout: InstallLayout) -> None:
     if problem is None:
         return
     leave_moonraker(request.root, layout)
-    second_problem = restart_problem(layout, request.runner)
-    afterwards = "it was restarted" if second_problem is None else "it has to be restarted by hand"
     raise InstallRefusedError(
-        f"{problem}, so the scheduler's part was taken out of Moonraker again, and {afterwards}. "
+        f"{problem}, so the scheduler's part was taken out of Moonraker again, and "
+        f"{restarted_without_it(layout, request.runner)}. "
         "The scheduler and its own page are installed and work; what is missing is the schedule "
         "inside Moonraker, which a card in Fluidd or Mainsail needs. Running the installer again "
         "tries it once more."
     )
+
+
+def restarted_without_it(layout: InstallLayout, runner: CommandRunner) -> str:
+    """The restart after the scheduler's part was taken out, and how that went."""
+    if is_busy(runner):
+        return "it has to be restarted by hand after the print that has started"
+    if restart_problem(layout, runner) is None:
+        return "it was restarted"
+    return "it has to be restarted by hand"
 
 
 def restart_problem(layout: InstallLayout, runner: CommandRunner) -> str | None:

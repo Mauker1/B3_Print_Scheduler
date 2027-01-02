@@ -1088,6 +1088,7 @@ def check_the_nozzle(scratch: Path, printer: StandInPrinter) -> None:
             page.goto(base_url)
             check_an_offered_map_names_the_nozzle(page)
             check_the_form_notices_a_nozzle_change(page, printer)
+            check_a_late_answer_brings_no_old_nozzle_back(page)
             check_high_flow_without_a_size(page, printer)
             check_a_printer_that_could_not_say_at_first(page, printer)
             browser.close()
@@ -1116,6 +1117,26 @@ def check_the_form_notices_a_nozzle_change(page: Page, printer: StandInPrinter) 
           "sliced for a nozzle" in text_of(page, "#file-facts"), False)
     check("and leaves the time on the form alone",
           page.input_value("#start-at"), A_TIME_WELL_IN_THE_FUTURE)
+
+
+def check_a_late_answer_brings_no_old_nozzle_back(page: Page) -> None:
+    """Two requests, answered in the wrong order: the first still has the nozzle from before."""
+    page.evaluate("""async () => {
+      const askTheService = api;
+      const now = JSON.parse(JSON.stringify(state.summary.nozzles));
+      const before = now.map((one) => ({ ...one, diameter: 0.4 }));
+      const answers = [];
+      api = () => new Promise((resolve) => { answers.push(resolve); });
+      refreshFittedNozzles();
+      refreshFittedNozzles();
+      api = askTheService;
+      answers[1]({ nozzles: now });
+      await Promise.resolve();
+      answers[0]({ nozzles: before });
+      await Promise.resolve();
+    }""")
+    check("an older answer that arrives late brings no old nozzle back",
+          "sliced for a nozzle" in text_of(page, "#file-facts"), False)
 
 
 def check_a_printer_that_could_not_say_at_first(page: Page, printer: StandInPrinter) -> None:

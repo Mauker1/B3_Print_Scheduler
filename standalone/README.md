@@ -21,6 +21,7 @@ It works on two kinds of printer:
 installed on a printer.**
 
 Installing restarts Moonraker, so do it between prints. The installer refuses while one is running.
+If a print starts while it works, it leaves Moonraker alone and asks you to run it again afterwards.
 
 ## On a Klipper printer
 
