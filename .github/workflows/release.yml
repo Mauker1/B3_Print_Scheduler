@@ -104,7 +104,7 @@ jobs:
         run: |
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
               --title "$RELEASE_TAG" --notes-file release-notes.md --latest \
-              ./*.b3 ./*-README.md ./*-CHANGELOG.md
+              ./*.b3 ./*-standalone.tar.gz ./*-README.md ./*-CHANGELOG.md
 
       # The store entry the builder wrote names its .b3 and docs by file name; the app fetches them
       # by their API URL (the asset's .url, not browser_download_url), so the entry is rewritten with

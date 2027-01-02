@@ -267,7 +267,8 @@ git push origin plugin-print-scheduler-v<version>
 
 A push to a branch publishes nothing. CI runs the tests against the tagged commit, then
 `scripts/build_release.sh` with the `b3-builder` CLI pinned in `release.yml`, which packs and signs
-the `.b3`; it cuts a release with the package, its README and CHANGELOG, and opens a pull request
+the `.b3` and packs the standalone tarball; it cuts a release with both, the README and CHANGELOG,
+and opens a pull request
 adding the plugin's atom to `Bespok3d/main-index` from this account's fork; the index maintainers
 accept it. The same script shows on your own machine what a tag would publish
 (`bash scripts/build_release.sh plugin-print-scheduler-v<version>`, unsigned without

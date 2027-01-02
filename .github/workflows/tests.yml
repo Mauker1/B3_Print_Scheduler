@@ -35,3 +35,26 @@ jobs:
 
       - name: Run the tests
         run: sh plugin/tests/run.sh
+
+      # The install without Bespok3d, on the same 3.11. The tests build the real tarball and install
+      # it into pretend printers under a temporary folder; nothing runs a real nginx or systemctl.
+      - name: Run the standalone install's tests
+        working-directory: standalone
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python -m pip install --quiet "pytest>=8.0" "pytest-timeout>=2.3"
+          python -m pytest --rootdir . -q --timeout 60 --timeout-method thread tests
+
+      # The oldest Python a standalone install accepts. uv brings it, because it is past its end of
+      # life and a runner image may no longer have it. pytest 8 is the last that runs on it.
+      - name: Run both suites on Python 3.9
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python -m pip install --quiet uv
+          for suite in plugin standalone; do
+              (cd "$suite" && uv run --no-project --python 3.9 \
+                  --with "pytest>=8.0,<9" --with "pytest-timeout>=2.3" \
+                  python -m pytest --rootdir . -q --timeout 60 --timeout-method thread tests)
+          done

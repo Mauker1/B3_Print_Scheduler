@@ -9,6 +9,8 @@ were both refused by a Snapmaker U1, on 2026-12-20 and 2026-12-26.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +26,13 @@ from print_scheduler import (
     nozzles_from_extruders,
     summarise,
 )
-from printer_stand_in import BENCHY, MAINLINE_METADATA, SINGLE_TOOL_METADATA, StandInPrinter
+from printer_stand_in import (
+    BENCHY,
+    LOADED_ON_THE_PRINTER,
+    MAINLINE_METADATA,
+    SINGLE_TOOL_METADATA,
+    StandInPrinter,
+)
 
 NOW = 1_758_348_000.0
 STANDARD_04 = FittedNozzle(0, 0.4, high_flow=False)
@@ -123,10 +131,13 @@ def test_editing_a_job_records_the_new_files_nozzle(tmp_path: Path) -> None:
     assert (edited.nozzle_diameter, edited.high_flow_slots) == (0.4, (0,))
 
 
-def test_a_printer_that_cannot_be_asked_warns_of_nothing(tmp_path: Path) -> None:
+@pytest.mark.parametrize("problem", [OSError("no answer"), IncompleteRead(b"{")])
+def test_a_printer_that_cannot_be_asked_warns_of_nothing(
+    tmp_path: Path, problem: Exception
+) -> None:
     class Unreachable(StandInPrinter):
         def fitted_nozzles(self) -> tuple[FittedNozzle, ...]:
-            raise OSError("no answer")
+            raise problem
 
     service = a_service(tmp_path, Unreachable(describes=sliced_for(0.6)))
     service.add(A_JOB, NOW)
@@ -139,3 +150,44 @@ def test_the_nozzle_survives_a_restart_and_an_older_schedule_has_none(tmp_path: 
     assert job_from_dict(saved).high_flow_slots == (0,)
     del saved["nozzle_diameter"], saved["high_flow_slots"]
     assert job_from_dict(saved).nozzle_diameter == 0.0
+
+
+def test_a_job_with_nothing_to_map_is_compared_on_the_files_own_numbering(tmp_path: Path) -> None:
+    # The printer could not say what was loaded while the job was being scheduled.
+    printer = StandInPrinter(describes=sliced_for(0.6), nozzles=(STANDARD_04,), loads=())
+    service = a_service(tmp_path, printer)
+    assert service.add(A_JOB, NOW).toolheads_seen == ()
+    [job] = service.schedule_payload()["jobs"]
+    assert [one["toolhead"] for one in job["nozzle_mismatches"]] == [0]
+
+
+def test_a_map_offered_to_a_held_job_warns_before_it_is_accepted(tmp_path: Path) -> None:
+    printer = StandInPrinter(describes=sliced_for(0.6), nozzles=(STANDARD_04,))
+    service = a_service(tmp_path, printer)
+    job = service.add(A_JOB, NOW)
+    printer.loads = (replace(LOADED_ON_THE_PRINTER[0], colour="FF8040FF"),)
+    service.tick(A_JOB.start_at)
+
+    [held] = service.schedule_payload()["jobs"]
+    offered = held["toolheads_proposal"]
+    assert held["job_id"] == job.job_id and offered["acceptable"]
+    assert [one["toolhead"] for one in offered["nozzle_mismatches"]] == [0]
+    # The map the job had is the one in doubt, so the row itself says nothing about it.
+    assert held["nozzle_mismatches"] == []
+
+    printer.nozzles = (FittedNozzle(0, 0.6, high_flow=False),)
+    [held] = service.schedule_payload()["jobs"]
+    assert held["toolheads_proposal"]["nozzle_mismatches"] == []
+
+
+def test_accepting_a_map_records_the_nozzle_of_a_job_from_before(tmp_path: Path) -> None:
+    printer = StandInPrinter(describes=sliced_for(0.6, "high_flow"))
+    service = a_service(tmp_path, printer)
+    saved = service.add(A_JOB, NOW).to_dict()
+    from_before: dict[str, Any] = {**saved, "toolheads_seen": None}
+    del from_before["nozzle_diameter"], from_before["high_flow_slots"]
+    ScheduleStore(tmp_path / "jobs.json").save([job_from_dict(from_before)])
+    service = a_service(tmp_path, printer)
+    service.tick(NOW)
+    accepted = service.accept_toolheads(saved["job_id"], ((0, 0),), NOW)
+    assert (accepted.nozzle_diameter, accepted.high_flow_slots) == (0.6, (0,))

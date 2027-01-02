@@ -20,6 +20,7 @@ fi
 cd "$REPO_ROOT" || exit 1
 
 PLUGIN_DIR="$REPO_ROOT/plugin"
+STANDALONE_DIR="$REPO_ROOT/standalone"
 # The package lives under files/lib because that is where it lands on the printer, so mypy needs to
 # be told where to resolve `print_scheduler` from.
 export MYPYPATH="$PLUGIN_DIR/files/lib"
@@ -39,6 +40,11 @@ run_check "pytest" pytest_in_dir "$PLUGIN_DIR" tests
 # repo. CONTRIBUTING.md says when to run it.
 run_check "ruff (scripts)" ruff_in_dir "$REPO_ROOT" scripts
 
+# The install without Bespok3d: Python a person runs on the printer, outside the package.
+run_check "standalone ruff"   ruff_in_dir "$STANDALONE_DIR" .
+MYPYPATH="$STANDALONE_DIR" run_check "standalone mypy" mypy_in_dir "$STANDALONE_DIR" .
+run_check "standalone pytest" pytest_in_dir "$STANDALONE_DIR" tests
+
 release_trigger_check "$REPO_ROOT"
 manifest_origin_check "$REPO_ROOT"
 workflow_pinning_check "$REPO_ROOT"
@@ -47,6 +53,7 @@ workflow_pinning_check "$REPO_ROOT"
 # most repos author. notes/ and _trash/ are deliberately absent: neither is committed or shipped.
 em_dash_check \
     "$PLUGIN_DIR" \
+    "$STANDALONE_DIR" \
     "$REPO_ROOT/scripts" \
     "$REPO_ROOT/README.md" \
     "$REPO_ROOT/CLAUDE.md" \
@@ -56,8 +63,9 @@ em_dash_check \
     "$REPO_ROOT/CHANGELOG-alpha.md" \
     "$REPO_ROOT/.github" \
     --suffix .conf \
+    --suffix .service \
     --suffix .yml
 
-shellcheck_repo "$REPO_ROOT/scripts" "$PLUGIN_DIR"
+shellcheck_repo "$REPO_ROOT/scripts" "$PLUGIN_DIR" "$STANDALONE_DIR"
 
 gate_summary || exit 1

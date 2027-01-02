@@ -618,6 +618,10 @@ was run directly against that printer rather than installed on it, since Bespok3
 there. The install classes are mapped to real paths by each printer's own adapter, so a second
 adapter remains a thing this plugin has never met.
 
+Since 0.8.1 the plugin also installs without Bespok3d, from its repository
+(https://github.com/Mauker1/B3_Print_Scheduler, `standalone/README.md`). That was tested against a
+real Moonraker on a computer, not yet on a printer. The tests run on Python 3.9 and 3.11.
+
 The Moonraker component of 0.8.0 was run inside Snapmaker's own Moonraker from firmware 2.2.0, on a
 computer rather than a printer: jobs were added, changed, refused and cancelled over its websocket,
 and every change was announced.

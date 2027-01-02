@@ -125,8 +125,66 @@ def test_an_unreachable_moonraker_does_not_end_the_announcing() -> None:
             raise problem
         announced.append("changed")
 
-    announcer = ScheduleAnnouncer(announce)
+    announcer = ScheduleAnnouncer(announce, retry_after_seconds=())
     for _ in range(2):
         announcer.schedule_changed()
         announcer.announce_next()
     assert announced == ["changed"]
+
+
+def test_an_announcement_that_fails_is_tried_again_without_another_change() -> None:
+    answers = iter([TimeoutError("timed out"), OSError("refused"), None])
+    announced: list[str] = []
+
+    def announce() -> None:
+        problem = next(answers)
+        if problem is not None:
+            raise problem
+        announced.append("changed")
+
+    announcer = ScheduleAnnouncer(announce, retry_after_seconds=(0.0, 0.0, 0.0))
+    announcer.schedule_changed()
+    announcer.announce_next()
+    assert announced == ["changed"]
+
+
+@pytest.mark.parametrize(
+    ("problem", "tries"),
+    [
+        # It ends, so a Moonraker that stays away does not keep the thread at it for ever.
+        (OSError("refused"), 3),
+        # Trying again does not install a component.
+        (HTTPError("http://127.0.0.1", 404, "Not Found", Headers(), None), 1),
+    ],
+    ids=["unreachable", "no component"],
+)
+def test_the_tries_are_counted(problem: Exception, tries: int) -> None:
+    asked: list[str] = []
+
+    def refuse() -> None:
+        asked.append("asked")
+        raise problem
+
+    announcer = ScheduleAnnouncer(refuse, retry_after_seconds=(0.0, 0.0))
+    announcer.schedule_changed()
+    announcer.announce_next()
+    assert len(asked) == tries
+
+
+def test_a_change_whose_save_failed_is_told_once_a_save_works(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, changes = a_schedule_that_counts(tmp_path)
+
+    def no_room(_store: ScheduleStore, _jobs: object) -> None:
+        raise OSError("no space left on device")
+
+    with monkeypatch.context() as full_disk:
+        full_disk.setattr(ScheduleStore, "save", no_room)
+        with pytest.raises(OSError, match="no space"):
+            service.add(A_JOB, NOW)
+    assert changes == []
+    service.tick(NOW)
+    assert changes == ["changed"]
+    service.tick(NOW + 1)
+    assert changes == ["changed"]

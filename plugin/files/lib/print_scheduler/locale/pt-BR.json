@@ -270,6 +270,8 @@
   "page.nozzle-does-not-match": "O bico não confere",
   "page.one-nozzle-differs": "Este arquivo foi fatiado para um bico de {wanted}, e T{toolhead} tem {fitted}. A impressora vai recusá-lo se você não trocar o bico antes de ele começar.",
   "page.nozzles-differ": "Este arquivo foi fatiado para um bico de {wanted}, e estes cabeçotes têm outro:",
+  "page.one-nozzle-not-high-flow": "Este arquivo precisa de um bico de alto fluxo, e T{toolhead} tem {fitted}. A impressora vai recusá-lo se você não trocar o bico antes de ele começar.",
+  "page.nozzles-not-high-flow": "Este arquivo precisa de bicos de alto fluxo, e estes cabeçotes têm outro:",
   "page.nozzle-on-toolhead": "T{toolhead}: {fitted}",
   "page.nozzle-on-toolhead-for-slots": "T{toolhead}: {fitted}, para o slot {slots}, que precisa de alto fluxo",
   "page.nozzles-differ-note": "A impressora vai recusá-lo se você não os trocar antes de ele começar.",

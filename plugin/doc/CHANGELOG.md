@@ -5,6 +5,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.8.1
+
+- **It installs without Bespok3d too**, on a Klipper printer that runs on a Raspberry Pi or similar,
+  and on a Snapmaker U1. On a Klipper printer it is a `git clone` and one command, and updates come
+  through Fluidd's or Mainsail's update page. The steps are in the repository's
+  `standalone/README.md`. If you use Bespok3d, nothing changes: keep installing from the app.
+- **It runs on Python 3.9**, which Raspberry Pi OS Bullseye and some printers still have. It needed
+  3.10 before, and did not start on an older one.
+- **The nozzle warning is there in more of the places it should be.** A new toolhead map offered to a
+  waiting job says so before you accept it, a job scheduled while the printer could not say what was
+  loaded is checked too, and the form notices when you change the nozzle while a file is chosen, and
+  keeps to the newest answer when the printer is slow to give one.
+- **The nozzle warning no longer names a size the file does not give.** A file can ask for high flow
+  without saying a size, and the page then named the fitted nozzle's. The mark beside the toolhead,
+  which was missing for such a file, is there now.
+- **Fluidd and other clients of Moonraker are told of a change more reliably.** An announcement that
+  does not get through is tried again, and so is one that was held back because saving the schedule
+  failed. Before, such a client showed the old schedule until the next change.
+- **A cut off answer about the nozzles no longer keeps the schedule from loading.**
+
 ## 0.8.0
 
 - **The schedule is available through Moonraker.** Fluidd, Mainsail and anything else connected to

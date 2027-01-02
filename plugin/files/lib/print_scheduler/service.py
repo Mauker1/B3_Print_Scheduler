@@ -16,6 +16,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from http.client import HTTPException
 from typing import Any
 
 from print_scheduler.filament_left import Shortfall, needs_of, needs_on, shortfalls
@@ -33,7 +34,7 @@ from print_scheduler.jobs import (
     said_state,
 )
 from print_scheduler.messages import Message, Said
-from print_scheduler.nozzles import mismatches_of
+from print_scheduler.nozzles import NozzleMismatch, mismatches_of, nozzle_mismatches
 from print_scheduler.printer import (
     KLIPPER_READY,
     UNCLEARED_BED_STATES,
@@ -195,6 +196,8 @@ class ScheduleService:
         self._settings = settings
         self._heartbeat = heartbeat
         self._when_changed: Callable[[], None] | None = None
+        # A change nobody was told of yet, because saving it failed.
+        self._change_untold = False
         # Asked once, on the first tick, because that is the first moment a clock is handed in
         # and the last moment before anything could be started.
         self._asked_about_the_silence = False
@@ -434,18 +437,21 @@ class ScheduleService:
                 )
             if existing.hold not in TOOLHEAD_HOLDS:
                 raise ScheduleRejectedError(Said(Message.NOT_WAITING_FOR_THE_TOOLHEADS))
-            plan, grams = self._proposal_for(existing, self.loaded_filaments())
+            offer = self._proposal_for(existing, self.loaded_filaments())
+            plan = offer.plan
             if plan.problem is not None:
                 raise ScheduleRejectedError(plan.problem)
             if plan.as_pairs() != tuple(sorted(toolheads)):
                 raise ScheduleRejectedError(Said(Message.TOOLHEADS_CHANGED_AGAIN))
-            # The grams are recorded with the map, so a job from before they were kept warns
-            # about its spools from here on, as a job scheduled today does.
+            # The grams and the nozzle are recorded with the map, so a job from before they were
+            # kept warns about them from here on, as a job scheduled today does.
             recorded = replace(
                 existing,
                 toolheads_chosen=None,
                 toolheads_seen=what_was_seen(plan),
-                slot_grams=grams or existing.slot_grams,
+                slot_grams=offer.slot_grams or existing.slot_grams,
+                nozzle_diameter=offer.nozzle_diameter,
+                high_flow_slots=offer.high_flow_slots,
             )
             if existing.start_at > now:
                 updated = replace(
@@ -468,31 +474,33 @@ class ScheduleService:
                   "held again" if updated.held else updated.state.value)
         return updated
 
-    def _proposal_for(
-        self, job: Job, loaded: Sequence[LoadedFilament]
-    ) -> tuple[ToolPlan, tuple[tuple[int, float], ...]]:
-        """The map a held job would start on, if somebody accepted it now, and its grams per slot.
+    def _proposal_for(self, job: Job, loaded: Sequence[LoadedFilament]) -> OfferedMap:
+        """The map a held job would start on, if somebody accepted it now, and what it needs.
 
         Always the scheduler's own, worked out against what is loaded now, whoever chose the
         map before. Somebody who wants a different one has Edit, which asks for everything
-        again. The grams come from the same reading of the file, so a job that never recorded
-        them, or lost them to an older version, can still be checked against its spools.
+        again. The grams and the nozzle come from the same reading of the file, so a job that
+        never recorded them, or lost them to an older version, can still be checked.
         """
         if not loaded:
-            return ToolPlan(problem=Said(Message.NOT_REPORTED_NOW)), ()
+            return OfferedMap(ToolPlan(problem=Said(Message.NOT_REPORTED_NOW)))
         try:
             summary = self.file_summary(job.filename)
         except OSError:
-            return ToolPlan(
-                problem=Said(Message.COULD_NOT_DESCRIBE_FILE, {"filename": job.filename})
-            ), ()
-        return plan_tools(summary.tools, loaded), _grams_by_slot(summary)
+            unreadable = Said(Message.COULD_NOT_DESCRIBE_FILE, {"filename": job.filename})
+            return OfferedMap(ToolPlan(problem=unreadable))
+        return OfferedMap(
+            plan_tools(summary.tools, loaded),
+            _grams_by_slot(summary),
+            summary.nozzle_diameter,
+            _slots_needing_high_flow(summary),
+        )
 
     def _proposals_for(self, jobs: Sequence[Job]) -> dict[str, dict[str, Any]]:
         """A proposal for each job waiting on its toolheads, off one reading of what is loaded.
 
-        Each carries whether its spools have enough on them, so the warning is on screen before
-        somebody presses the button that accepts it, not only after.
+        Each carries whether its spools have enough on them and its toolheads the right nozzle, so
+        a warning is on screen before somebody presses the button that accepts it, not only after.
         """
         waiting = [
             job for job in jobs if job.state is JobState.SCHEDULED and job.hold in TOOLHEAD_HOLDS
@@ -500,13 +508,20 @@ class ScheduleService:
         if not waiting:
             return {}
         loaded = self.loaded_filaments()
-        proposals: dict[str, dict[str, Any]] = {}
-        for job in waiting:
-            plan, grams = self._proposal_for(job, loaded)
-            needs = needs_on(plan.as_pairs(), grams) if plan.problem is None else []
-            short = shortfalls(needs, self.filament_left()) if needs else ()
-            proposals[job.job_id] = proposal_payload(plan, short)
-        return proposals
+        fitted = self.fitted_nozzles()
+        return {
+            job.job_id: self._offer_payload(self._proposal_for(job, loaded), fitted)
+            for job in waiting
+        }
+
+    def _offer_payload(self, offer: OfferedMap, fitted: Sequence[FittedNozzle]) -> dict[str, Any]:
+        if offer.plan.problem is not None:
+            return proposal_payload(offer.plan)
+        pairs = offer.plan.as_pairs()
+        needs = needs_on(pairs, offer.slot_grams)
+        short = shortfalls(needs, self.filament_left()) if needs else ()
+        differing = nozzle_mismatches(offer.nozzle_diameter, offer.high_flow_slots, pairs, fitted)
+        return proposal_payload(offer.plan, short, differing)
 
     def add(self, request: JobRequest, now: float) -> Job:
         summary, plan = self._vet(request, now)
@@ -618,7 +633,7 @@ class ScheduleService:
         """The nozzle on each toolhead, or nothing when the printer cannot be asked."""
         try:
             return self._printer.fitted_nozzles()
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, HTTPException, ValueError, KeyError, TypeError):
             return ()
 
     def _nozzle_mismatches_for(self, jobs: Sequence[Job]) -> dict[str, list[dict[str, Any]]]:
@@ -731,10 +746,14 @@ class ScheduleService:
         # levelling choice its print was started with, and that cannot be recovered.
         before = self._jobs
         self._jobs = trimmed_to(jobs, self.settled_stored())
+        # A tick remembers the schedule every time, and nearly always finds it as it was. Noted
+        # before saving, because a save that fails leaves the change in force all the same, and the
+        # next one that works finds nothing new to tell of.
+        self._change_untold = self._change_untold or self._jobs != before
         self._store.save(self._jobs)
-        # A tick remembers the schedule every time, and nearly always finds it as it was.
-        if self._when_changed is not None and self._jobs != before:
+        if self._change_untold and self._when_changed is not None:
             self._when_changed()
+        self._change_untold = False
 
     def _find(self, job_id: str) -> Job:
         for job in self._jobs:
@@ -800,6 +819,16 @@ def _chosen_in(request: JobRequest, plan: ToolPlan) -> tuple[tuple[int, int], ..
     return plan.as_pairs()
 
 
+@dataclass(frozen=True)
+class OfferedMap:
+    """A map for a job held over its toolheads, with what its file asks of each slot."""
+
+    plan: ToolPlan
+    slot_grams: tuple[tuple[int, float], ...] = ()
+    nozzle_diameter: float = 0.0
+    high_flow_slots: tuple[int, ...] = ()
+
+
 def _grams_by_slot(summary: FileSummary) -> tuple[tuple[int, float], ...]:
     return tuple((tool.slot, tool.used_grams) for tool in summary.tools if tool.used_grams > 0)
 
@@ -808,13 +837,18 @@ def _slots_needing_high_flow(summary: FileSummary) -> tuple[int, ...]:
     return tuple(tool.slot for tool in summary.tools if tool.high_flow)
 
 
-def proposal_payload(plan: ToolPlan, short: Sequence[Shortfall] = ()) -> dict[str, Any]:
+def proposal_payload(
+    plan: ToolPlan,
+    short: Sequence[Shortfall] = (),
+    differing: Sequence[NozzleMismatch] = (),
+) -> dict[str, Any]:
     """A proposed map for the page, with the pairs the page sends back to accept it."""
     return {
         **plan.to_dict(),
         "toolheads": [[slot, toolhead] for slot, toolhead in plan.as_pairs()],
         "acceptable": plan.problem is None,
         "filament_short": [one.to_dict() for one in short],
+        "nozzle_mismatches": [one.to_dict() for one in differing],
     }
 
 

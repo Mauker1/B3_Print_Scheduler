@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 Mauker and the Bespok3d contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Print Scheduler, installed without Bespok3d. The standalone installer writes this unit and
+# its uninstaller removes it.
+[Unit]
+Description=Print Scheduler: start a print at a time you choose
+After=network-online.target moonraker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@@SERVICE_OWNER@@
+ExecStart=@@SERVICE_COMMAND@@
+StandardOutput=append:@@LOG_FILE@@
+StandardError=inherit
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

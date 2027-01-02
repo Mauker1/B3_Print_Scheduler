@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from http import HTTPStatus
 from http.client import HTTPException
 from urllib.error import HTTPError
@@ -23,12 +23,22 @@ _log = logging.getLogger("bespok3d.print_scheduler")
 
 NO_COMPONENT = "this Moonraker has no scheduled_prints component"
 
+# How long to wait before each further try. A client that stays connected is told once, so an
+# announcement lost to a busy Moonraker leaves it on an old schedule. A Moonraker that is down for
+# longer than this ends its clients' connections, and they read the schedule afresh on return.
+RETRY_AFTER_SECONDS = (2.0, 5.0, 15.0, 30.0)
+
 
 class ScheduleAnnouncer:
     """Passes on that something changed, once per burst of changes."""
 
-    def __init__(self, announce: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        announce: Callable[[], None],
+        retry_after_seconds: Sequence[float] = RETRY_AFTER_SECONDS,
+    ) -> None:
         self._announce = announce
+        self._retry_after_seconds = retry_after_seconds
         self._changed = threading.Event()
         # The last problem logged, so a printer without the component is one line in the log and
         # not one line per change.
@@ -44,16 +54,23 @@ class ScheduleAnnouncer:
             self.announce_next()
 
     def announce_next(self) -> None:
-        """Wait for a change, then announce it and whatever came with it."""
+        """Wait for a change, then announce it and whatever came with it, in a few tries."""
         self._changed.wait()
-        # Cleared before announcing, so a change that arrives meanwhile is announced as well.
-        self._changed.clear()
-        problem = self._problem_announcing()
+        problem = self._announced_or_problem()
+        for pause in self._retry_after_seconds:
+            if problem is None or problem == NO_COMPONENT:
+                break
+            # Another change ends the pause early. One announcement then covers both.
+            self._changed.wait(pause)
+            problem = self._announced_or_problem()
         if problem is not None and problem != self._logged_problem:
             _log.info("clients of Moonraker are not told of changes: %s", problem)
         self._logged_problem = problem
 
-    def _problem_announcing(self) -> str | None:
+    def _announced_or_problem(self) -> str | None:
+        """One try. None when Moonraker took it, otherwise what went wrong."""
+        # Cleared before announcing, so a change that arrives meanwhile is announced as well.
+        self._changed.clear()
         try:
             self._announce()
         except HTTPError as refused:
