@@ -474,6 +474,8 @@ def test_a_print_that_starts_during_the_uninstall_keeps_moonraker_running(
 
     assert "systemctl restart moonraker" not in host_run.runner.commands
     assert INCLUDE_LINE in host_run.text(HOST_CONF)
+    # Its page too: a restart of the printer would start the scheduler again.
+    assert INCLUDE_MARK in host_run.text(SITE)
 
     host_run.runner.after.clear()
     host_run.runner.answers[STATE_COMMAND] = printing("complete")

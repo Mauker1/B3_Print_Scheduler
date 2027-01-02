@@ -28,6 +28,7 @@ def finish(*_):
     print("finished")
     sys.exit(0)
 signal.signal(signal.SIGTERM, finish)
+print("ready to be stopped")
 time.sleep(30)
 """
 
@@ -47,6 +48,15 @@ def boot_script(work_dir: Path, program: str) -> Path:
     script.write_text(filled_template(U1_BOOT_TEMPLATE, values), encoding="utf-8")
     script.chmod(0o755)
     return script
+
+
+def wait_until_logged(log_file: Path, words: str) -> None:
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if log_file.is_file() and words in log_file.read_text():
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{words!r} never came into the log")
 
 
 def asked_to(script: Path, action: str) -> None:
@@ -71,7 +81,7 @@ def test_the_service_runs_as_written_and_once(tmp_path: Path) -> None:
 def test_a_stop_returns_only_once_the_service_has_ended(tmp_path: Path) -> None:
     script = boot_script(tmp_path, ENDS_SLOWLY)
     asked_to(script, "start")
-    time.sleep(SETTLE_SECONDS)
+    wait_until_logged(tmp_path / "service.log", "ready to be stopped")
 
     asked_to(script, "stop")
 

@@ -44,14 +44,14 @@ def uninstall(request: UninstallRequest) -> None:
         return
     refuse_during_a_print(runner, "Nothing was changed.")
     stop_service(root, layout, runner)
-    remove_include(root, runner)
-    if layout.moonraker_services_file is not None:
-        remove_service_name(on_disk(root, layout.moonraker_services_file), SERVICE_NAME)
     refuse_during_a_print(
         runner, "The scheduler is stopped until the printer starts again, and is still installed."
     )
+    if layout.moonraker_services_file is not None:
+        remove_service_name(on_disk(root, layout.moonraker_services_file), SERVICE_NAME)
     leave_moonraker(root, layout)
     restart_moonraker(layout, runner)
+    remove_include(root, runner)
     remove_boot_hook(root, layout)
     remove_boot_file(root, layout, runner)
     settle_code(request, layout)
@@ -64,7 +64,8 @@ def uninstall(request: UninstallRequest) -> None:
 def refuse_during_a_print(runner: CommandRunner, done_so_far: str) -> None:
     """Only a print known to be running stops this: a Moonraker that is down is a reason to go on.
 
-    Asked twice, because a print can start while the uninstall works.
+    Asked twice, because a print can start while the uninstall works. Refused the second time, the
+    scheduler is whole, its page included, since a restart of the printer starts it again.
     """
     if is_busy(runner):
         raise InstallRefusedError(
